@@ -26,10 +26,8 @@ func NewDestroyCommand() *cobra.Command {
 		Use:   "destroy <infra-id>",
 		Short: "Destroy GCP network infrastructure for a HyperShift cluster",
 		Long: `Destroy all network resources in reverse dependency order:
-  1. Cloud NAT (removed from router)
-  2. Cloud Router
-  3. Subnet
-  4. VPC network
+  1. Subnet
+  2. VPC network
 
 Firewall rules are not deleted by this command. Delete the HostedCluster first
 so the control-plane-operator removes its rule, and delete any remaining
@@ -105,14 +103,6 @@ func (o *DestroyOptions) DestroyNetwork(ctx context.Context, logger logr.Logger)
 		return fmt.Errorf("failed to initialize network manager: %w", err)
 	}
 
-	if err := mgr.DeleteNAT(ctx); err != nil {
-		return fmt.Errorf("failed to delete Cloud NAT: %w", err)
-	}
-
-	if err := mgr.DeleteRouter(ctx); err != nil {
-		return fmt.Errorf("failed to delete Cloud Router: %w", err)
-	}
-
 	if err := mgr.DeleteSubnet(ctx); err != nil {
 		return fmt.Errorf("failed to delete subnet: %w", err)
 	}
@@ -126,8 +116,6 @@ func (o *DestroyOptions) DestroyNetwork(ctx context.Context, logger logr.Logger)
 
 func confirmDestroy(infraID, projectID, region string) (bool, error) {
 	fmt.Fprintf(os.Stderr, "This will destroy all network resources for infra-id %q in project %q region %q.\n", infraID, projectID, region)
-	fmt.Fprintf(os.Stderr, "  - Cloud NAT\n")
-	fmt.Fprintf(os.Stderr, "  - Cloud Router\n")
 	fmt.Fprintf(os.Stderr, "  - Subnet\n")
 	fmt.Fprintf(os.Stderr, "  - VPC network\n")
 	fmt.Fprintf(os.Stderr, "\nFirewall rules are not deleted. Remove any remaining rule first, or GCP will\n")

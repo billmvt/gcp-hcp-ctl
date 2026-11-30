@@ -1,5 +1,5 @@
 // Package networking provides a client for managing GCP network resources
-// including VPC networks, subnets, and routers (including NAT configuration).
+// including VPC networks and subnets.
 package networking
 
 import (
@@ -125,42 +125,6 @@ func (c *Client) DeleteSubnet(ctx context.Context, name string) error {
 	op, err := c.service.Subnetworks.Delete(c.projectID, c.region, name).Context(ctx).Do()
 	if err != nil {
 		return wrapAuthError("deleting subnet", err)
-	}
-	return c.waitRegionOperation(ctx, op.Name)
-}
-
-// ============================================================================
-// Routers
-// ============================================================================
-
-func (c *Client) InsertRouter(ctx context.Context, router *compute.Router) error {
-	op, err := c.service.Routers.Insert(c.projectID, c.region, router).Context(ctx).Do()
-	if err != nil {
-		return wrapAuthError("inserting router", err)
-	}
-	return c.waitRegionOperation(ctx, op.Name)
-}
-
-func (c *Client) GetRouter(ctx context.Context, name string) (*compute.Router, error) {
-	r, err := c.service.Routers.Get(c.projectID, c.region, name).Context(ctx).Do()
-	if err != nil {
-		return nil, wrapAuthError("getting router", err)
-	}
-	return r, nil
-}
-
-func (c *Client) PatchRouter(ctx context.Context, name string, router *compute.Router) error {
-	op, err := c.service.Routers.Patch(c.projectID, c.region, name, router).Context(ctx).Do()
-	if err != nil {
-		return wrapAuthError("patching router", err)
-	}
-	return c.waitRegionOperation(ctx, op.Name)
-}
-
-func (c *Client) DeleteRouter(ctx context.Context, name string) error {
-	op, err := c.service.Routers.Delete(c.projectID, c.region, name).Context(ctx).Do()
-	if err != nil {
-		return wrapAuthError("deleting router", err)
 	}
 	return c.waitRegionOperation(ctx, op.Name)
 }

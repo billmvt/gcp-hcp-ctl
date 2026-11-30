@@ -13,7 +13,11 @@ func NewNetworkCmd() *cobra.Command {
 		Use:   "network",
 		Short: "Manage GCP network infrastructure for HyperShift clusters",
 		Long: `Create and destroy GCP network infrastructure including
-VPC networks, subnets, Cloud Routers, and Cloud NAT.
+VPC networks and subnets.
+
+network create does not create a Cloud Router or Cloud NAT: workers have no
+public internet egress. Google APIs and image pulls are reached through Private
+Google Access on the private subnet.
 
 The worker firewall rule (<infra-id>-internal-cluster) is owned and created by
 the control-plane-operator. This CLI neither creates nor deletes it. Delete any

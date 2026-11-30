@@ -34,8 +34,6 @@ type CreateOutput struct {
 	SubnetName      string `json:"subnetName"`
 	SubnetSelfLink  string `json:"subnetSelfLink"`
 	SubnetCIDR      string `json:"subnetCidr"`
-	RouterName      string `json:"routerName"`
-	NATName         string `json:"natName"`
 }
 
 func NewCreateCommand() *cobra.Command {
@@ -49,8 +47,9 @@ func NewCreateCommand() *cobra.Command {
 		Long: `Create network infrastructure including:
   - VPC network (custom subnet mode)
   - Subnet with Private Google Access
-  - Cloud Router
-  - Cloud NAT
+
+No Cloud Router or Cloud NAT is created: workers have no public internet
+egress. Google APIs and image pulls are reached through Private Google Access.
 
 The worker firewall rule (<infra-id>-internal-cluster) is owned and created by
 the control-plane-operator; this command neither creates nor deletes it. Delete
@@ -156,18 +155,6 @@ func (o *CreateOptions) CreateNetwork(ctx context.Context, logger logr.Logger) (
 	result.SubnetName = subnet.Name
 	result.SubnetSelfLink = subnet.SelfLink
 	result.SubnetCIDR = subnet.IpCidrRange
-
-	router, err := mgr.CreateRouter(ctx, network.SelfLink)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create Cloud Router: %w", err)
-	}
-	result.RouterName = router.Name
-
-	natName, err := mgr.CreateNAT(ctx, router.Name, subnet.SelfLink)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create Cloud NAT: %w", err)
-	}
-	result.NATName = natName
 
 	return result, nil
 }

@@ -99,128 +99,9 @@ func (m *Manager) CreateSubnet(ctx context.Context, networkSelfLink, cidr string
 	return m.client.GetSubnet(ctx, subnetName)
 }
 
-func (m *Manager) CreateRouter(ctx context.Context, networkSelfLink string) (*compute.Router, error) {
-	routerName := m.formatRouterName()
-	m.logger.Info("Creating Cloud Router", "name", routerName)
-
-	router := &compute.Router{
-		Name:        routerName,
-		Network:     networkSelfLink,
-		Description: fmt.Sprintf("HyperShift Cloud Router for cluster %s", m.infraID),
-	}
-
-	if err := m.client.InsertRouter(ctx, router); err != nil {
-		if isAlreadyExistsError(err) {
-			m.logger.Info("Cloud Router already exists", "name", routerName)
-			return m.client.GetRouter(ctx, routerName)
-		}
-		return nil, fmt.Errorf("failed to create Cloud Router: %w", err)
-	}
-
-	m.logger.Info("Created Cloud Router", "name", routerName)
-	return m.client.GetRouter(ctx, routerName)
-}
-
-func (m *Manager) CreateNAT(ctx context.Context, routerName, subnetSelfLink string) (string, error) {
-	natName := m.formatNATName()
-	m.logger.Info("Creating Cloud NAT", "name", natName, "router", routerName)
-
-	router, err := m.client.GetRouter(ctx, routerName)
-	if err != nil {
-		return "", fmt.Errorf("failed to get router for NAT configuration: %w", err)
-	}
-
-	for _, nat := range router.Nats {
-		if nat.Name == natName {
-			m.logger.Info("Cloud NAT already exists", "name", natName)
-			return natName, nil
-		}
-	}
-
-	nat := &compute.RouterNat{
-		Name:                          natName,
-		NatIpAllocateOption:           "AUTO_ONLY",
-		SourceSubnetworkIpRangesToNat: "LIST_OF_SUBNETWORKS",
-		Subnetworks: []*compute.RouterNatSubnetworkToNat{
-			{
-				Name:                subnetSelfLink,
-				SourceIpRangesToNat: []string{"ALL_IP_RANGES"},
-			},
-		},
-	}
-	router.Nats = append(router.Nats, nat)
-
-	if err := m.client.PatchRouter(ctx, routerName, router); err != nil {
-		return "", fmt.Errorf("failed to create Cloud NAT: %w", err)
-	}
-
-	m.logger.Info("Created Cloud NAT", "name", natName)
-	return natName, nil
-}
-
 // ============================================================================
 // Destroy Methods
 // ============================================================================
-
-func (m *Manager) DeleteNAT(ctx context.Context) error {
-	routerName := m.formatRouterName()
-	natName := m.formatNATName()
-	m.logger.Info("Deleting Cloud NAT", "name", natName, "router", routerName)
-
-	router, err := m.client.GetRouter(ctx, routerName)
-	if err != nil {
-		if isNotFoundError(err) {
-			m.logger.Info("Cloud Router not found, skipping NAT deletion", "router", routerName)
-			return nil
-		}
-		return fmt.Errorf("failed to get router for NAT deletion: %w", err)
-	}
-
-	var updatedNats []*compute.RouterNat
-	found := false
-	for _, nat := range router.Nats {
-		if nat.Name == natName {
-			found = true
-			continue
-		}
-		updatedNats = append(updatedNats, nat)
-	}
-
-	if !found {
-		m.logger.Info("Cloud NAT not found, skipping", "name", natName)
-		return nil
-	}
-
-	router.Nats = updatedNats
-	router.ForceSendFields = []string{"Nats"}
-
-	if err := m.client.PatchRouter(ctx, routerName, router); err != nil {
-		if isNotFoundError(err) {
-			m.logger.Info("Cloud Router deleted during NAT removal, skipping", "router", routerName)
-			return nil
-		}
-		return fmt.Errorf("failed to delete Cloud NAT: %w", err)
-	}
-
-	m.logger.Info("Deleted Cloud NAT", "name", natName)
-	return nil
-}
-
-func (m *Manager) DeleteRouter(ctx context.Context) error {
-	routerName := m.formatRouterName()
-	m.logger.Info("Deleting Cloud Router", "name", routerName)
-
-	if err := m.client.DeleteRouter(ctx, routerName); err != nil {
-		if isNotFoundError(err) {
-			m.logger.Info("Cloud Router not found, skipping", "name", routerName)
-			return nil
-		}
-		return fmt.Errorf("failed to delete Cloud Router: %w", err)
-	}
-
-	m.logger.Info("Deleted Cloud Router", "name", routerName)
-	return nil
-}
 
 func (m *Manager) DeleteSubnet(ctx context.Context) error {
 	subnetName := m.formatSubnetName()
@@ -264,14 +145,6 @@ func (m *Manager) formatNetworkName() string {
 
 func (m *Manager) formatSubnetName() string {
 	return fmt.Sprintf("%s-subnet", m.infraID)
-}
-
-func (m *Manager) formatRouterName() string {
-	return fmt.Sprintf("%s-router", m.infraID)
-}
-
-func (m *Manager) formatNATName() string {
-	return fmt.Sprintf("%s-nat", m.infraID)
 }
 
 // ============================================================================

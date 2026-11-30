@@ -31,16 +31,6 @@ func TestManagerFormatMethods(t *testing.T) {
 			method:   m.formatSubnetName,
 			expected: "test-infra-subnet",
 		},
-		{
-			name:     "When formatRouterName is called it should return infraID-router",
-			method:   m.formatRouterName,
-			expected: "test-infra-router",
-		},
-		{
-			name:     "When formatNATName is called it should return infraID-nat",
-			method:   m.formatNATName,
-			expected: "test-infra-nat",
-		},
 	}
 
 	for _, tt := range tests {

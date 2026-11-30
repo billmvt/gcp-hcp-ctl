@@ -122,8 +122,6 @@ func TestCreateWriteOutput(t *testing.T) {
 				SubnetName:      "test-infra-subnet",
 				SubnetSelfLink:  "https://www.googleapis.com/compute/v1/projects/test-project/regions/us-central1/subnetworks/test-infra-subnet",
 				SubnetCIDR:      "10.0.0.0/24",
-				RouterName:      "test-infra-router",
-				NATName:         "test-infra-nat",
 			},
 			validateJSON: true,
 		},

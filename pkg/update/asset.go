@@ -12,15 +12,15 @@ import (
 )
 
 // AssetName returns the release archive name hack/release-build.sh publishes
-// for the given platform: osd_<os>_<arch>.tar.gz (zip on Windows), with
-// darwin archived as "mac".
+// for the given platform: osd_<os>_<arch>.tar.gz (zip on Windows), where
+// <os> is the Go GOOS value.
 func AssetName(goos, goarch string) (string, error) {
 	var osName string
 	switch goos {
 	case "linux":
 		osName = "linux"
 	case "darwin":
-		osName = "mac"
+		osName = "darwin"
 	case "windows":
 		osName = "windows"
 	default:

@@ -53,7 +53,8 @@ fi
 
 for target_os in linux darwin windows; do
     archive_os="$target_os"
-    if [[ "$target_os" == darwin ]]; then
+    # Pre-rename releases published darwin archives as "mac".
+    if [[ "$target_os" == darwin && "$binary_base" == gcphcpctl ]]; then
         archive_os=mac
     fi
     for target_arch in amd64 arm64; do

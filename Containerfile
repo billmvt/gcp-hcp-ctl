@@ -18,7 +18,7 @@ RUN set -eux; \
     [ -n "$APP_DATE" ] || APP_DATE="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"; \
     SAFE_VERSION="${APP_VERSION//\//-}"; \
     MODULE=github.com/openshift-online/gcp-hcp-ctl; \
-    LDFLAGS="-X ${MODULE}/pkg/cli.version=${APP_VERSION} -X ${MODULE}/pkg/cli.commit=${APP_COMMIT} -X ${MODULE}/pkg/cli.date=${APP_DATE}"; \
+    LDFLAGS="-X ${MODULE}/pkg/cli.version=${APP_VERSION} -X ${MODULE}/pkg/cli.commit=${APP_COMMIT} -X ${MODULE}/pkg/cli.date=${APP_DATE} -X ${MODULE}/pkg/update.ReleaseBuild=true"; \
     mkdir -p bin releases; \
     for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
       os=$(echo "$platform" | cut -d/ -f1); \
@@ -54,7 +54,7 @@ LABEL org.opencontainers.image.title="gcp-hcp-ctl" \
       description="CLI for managing GCP Hosted Control Plane (HCP) clusters" \
       io.k8s.description="CLI for managing GCP Hosted Control Plane (HCP) clusters" \
       io.k8s.display-name="gcp-hcp-ctl" \
-      cpe="cpe:/a:redhat:gcp_hcp_ctl:1::el9"
+      cpe="cpe:/a:redhat:gcp_hcp_ctl:1.0::el9"
 
 COPY --from=builder /opt/app-root/src/releases /releases
 USER 1001

@@ -929,7 +929,7 @@ Attach the files to the existing GitHub Release:
 
 ```bash
 gh release upload v0.1.0 \
-  bin/releases/v0.1.0/osd_{linux,mac}_{amd64,arm64}.tar.gz \
+  bin/releases/v0.1.0/osd_{linux,darwin}_{amd64,arm64}.tar.gz \
   bin/releases/v0.1.0/osd_windows_{amd64,arm64}.zip \
   bin/releases/v0.1.0/osd_v0.1.0_SHA256SUMS \
   --repo openshift-online/gcp-hcp-ctl

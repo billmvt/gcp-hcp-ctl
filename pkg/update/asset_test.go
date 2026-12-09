@@ -15,8 +15,8 @@ func TestAssetName(t *testing.T) {
 	}{
 		{goos: "linux", goarch: "amd64", want: "osd_linux_amd64.tar.gz"},
 		{goos: "linux", goarch: "arm64", want: "osd_linux_arm64.tar.gz"},
-		{goos: "darwin", goarch: "amd64", want: "osd_mac_amd64.tar.gz"},
-		{goos: "darwin", goarch: "arm64", want: "osd_mac_arm64.tar.gz"},
+		{goos: "darwin", goarch: "amd64", want: "osd_darwin_amd64.tar.gz"},
+		{goos: "darwin", goarch: "arm64", want: "osd_darwin_arm64.tar.gz"},
 		{goos: "windows", goarch: "amd64", want: "osd_windows_amd64.zip"},
 		{goos: "windows", goarch: "arm64", want: "osd_windows_arm64.zip"},
 		{goos: "plan9", goarch: "amd64", wantErr: `unsupported operating system "plan9"`},
@@ -50,7 +50,7 @@ func TestExtractBinary(t *testing.T) {
 	content := []byte("#!/bin/sh\necho osd\n")
 	dir := t.TempDir()
 
-	tarPath := filepath.Join(dir, "osd_mac_arm64.tar.gz")
+	tarPath := filepath.Join(dir, "osd_darwin_arm64.tar.gz")
 	if err := os.WriteFile(tarPath, tarGzBytes(t, "osd", content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -89,12 +89,12 @@ func TestExtractBinaryMissingEntry(t *testing.T) {
 
 func TestChecksumFor(t *testing.T) {
 	sums := "1111111111111111111111111111111111111111111111111111111111111111  osd_linux_amd64.tar.gz\n" +
-		"2222222222222222222222222222222222222222222222222222222222222222 *osd_mac_arm64.tar.gz\n"
+		"2222222222222222222222222222222222222222222222222222222222222222 *osd_darwin_arm64.tar.gz\n"
 	if got, ok := checksumFor(sums, "osd_linux_amd64.tar.gz"); !ok || got != "1111111111111111111111111111111111111111111111111111111111111111" {
 		t.Errorf("checksumFor(plain) = %q, %t", got, ok)
 	}
 	// The binary-mode "*" marker some checksum tools emit is tolerated.
-	if got, ok := checksumFor(sums, "osd_mac_arm64.tar.gz"); !ok || !strings.HasPrefix(got, "2222") {
+	if got, ok := checksumFor(sums, "osd_darwin_arm64.tar.gz"); !ok || !strings.HasPrefix(got, "2222") {
 		t.Errorf("checksumFor(starred) = %q, %t", got, ok)
 	}
 	if _, ok := checksumFor(sums, "osd_windows_amd64.zip"); ok {

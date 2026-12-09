@@ -24,18 +24,18 @@ func newResumeCmd() *cobra.Command {
 		Long: `Resume a workflow execution that is waiting on a callback.
 
 Fetches the pending callback URL for the execution and triggers it
-with the provided data. Use 'gcphcpctl ops wf status' to see if an
+with the provided data. Use 'osd ops wf status' to see if an
 execution has pending callbacks.
 
 Examples:
   # Resume with approval data
-  gcphcpctl ops wf resume approval-flow abc123-def456 --data '{"approved": true}'
+  osd ops wf resume approval-flow abc123-def456 --data '{"approved": true}'
 
   # Resume with empty payload
-  gcphcpctl ops wf resume approval-flow abc123-def456
+  osd ops wf resume approval-flow abc123-def456
 
   # Resume and wait for completion
-  gcphcpctl ops wf resume approval-flow abc123-def456 --data '{"approved": true}' --wait`,
+  osd ops wf resume approval-flow abc123-def456 --data '{"approved": true}' --wait`,
 
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -103,7 +103,7 @@ Examples:
 			}
 
 			fmt.Fprintf(os.Stderr, "\nCheck progress with:\n")
-			fmt.Fprintf(os.Stderr, "  gcphcpctl ops wf status %s %s\n", workflowName, execID)
+			fmt.Fprintf(os.Stderr, "  osd ops wf status %s %s\n", workflowName, execID)
 
 			return nil
 		},

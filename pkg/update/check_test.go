@@ -27,10 +27,10 @@ func TestWarnIfOutdatedFetchesAndCaches(t *testing.T) {
 	if got := requests.Load(); got != 1 {
 		t.Fatalf("API requests = %d, want 1", got)
 	}
-	if !strings.Contains(warnings.String(), "gcphcpctl v0.1.0 is outdated (latest: v0.2.0)") {
+	if !strings.Contains(warnings.String(), "osd v0.1.0 is outdated (latest: v0.2.0)") {
 		t.Errorf("missing outdated warning:\n%s", warnings.String())
 	}
-	if !strings.Contains(warnings.String(), "gcphcpctl update") {
+	if !strings.Contains(warnings.String(), "osd update") {
 		t.Errorf("warning does not suggest the update command:\n%s", warnings.String())
 	}
 

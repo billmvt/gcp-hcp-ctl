@@ -66,27 +66,27 @@ Works like kubectl get but runs through Cloud Workflows.
 
 Examples:
   # List all pods in a namespace
-  gcphcpctl ops get pods -n hypershift
+  osd ops get pods -n hypershift
 
   # Get a specific pod
-  gcphcpctl ops get pods my-pod -n hypershift
+  osd ops get pods my-pod -n hypershift
 
   # AI-powered pod analysis
-  gcphcpctl ops get pods my-pod -n hypershift --analyze
+  osd ops get pods my-pod -n hypershift --analyze
 
   # List all hosted clusters
-  gcphcpctl ops get hostedclusters -n clusters
+  osd ops get hostedclusters -n clusters
 
   # Short aliases work too
-  gcphcpctl ops get hc -n clusters
-  gcphcpctl ops get deploy -n clusters-test-pd-test-pd
+  osd ops get hc -n clusters
+  osd ops get deploy -n clusters-test-pd-test-pd
 
   # Filter by label selector
-  gcphcpctl ops get pods -n hypershift -l app=nginx
+  osd ops get pods -n hypershift -l app=nginx
 
   # List cluster-scoped resources
-  gcphcpctl ops get nodes
-  gcphcpctl ops get namespaces`,
+  osd ops get nodes
+  osd ops get namespaces`,
 
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -101,7 +101,7 @@ Examples:
 			}
 
 			if analyze && (resourceType != "pods" || resourceName == "") {
-				return fmt.Errorf("--analyze requires a specific pod name (e.g. gcphcpctl ops get pods my-pod -n ns --analyze)")
+				return fmt.Errorf("--analyze requires a specific pod name (e.g. osd ops get pods my-pod -n ns --analyze)")
 			}
 
 			project, _ := cmd.Flags().GetString("project")

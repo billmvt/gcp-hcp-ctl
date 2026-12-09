@@ -25,9 +25,9 @@ import (
 // Exercise a real command, REST encoding/decoding and the shared client transport
 // together; only credentials and the remote server are replaced for this test.
 func TestVerbosityPlatformCommand(t *testing.T) {
-	t.Setenv("GCPHCPCTL_ENVIRONMENT", "")
-	t.Setenv("GCPHCPCTL_REGION", "")
-	t.Setenv("GCPHCPCTL_VERBOSITY", "")
+	for _, name := range []string{"OSD_ENVIRONMENT", "OSD_REGION", "OSD_VERBOSITY", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_REGION", "GCPHCPCTL_VERBOSITY"} {
+		t.Setenv(name, "")
+	}
 	for _, tc := range []struct {
 		name   string
 		level  int
@@ -112,9 +112,9 @@ func TestVerbosityPlatformCommand(t *testing.T) {
 // This is the user's RoleBinding create path, with a synthetic principal and
 // a local server. The injected test client never discovers or acquires credentials.
 func TestVerbosityRoleBindingCreate(t *testing.T) {
-	t.Setenv("GCPHCPCTL_ENVIRONMENT", "")
-	t.Setenv("GCPHCPCTL_REGION", "")
-	t.Setenv("GCPHCPCTL_VERBOSITY", "")
+	for _, name := range []string{"OSD_ENVIRONMENT", "OSD_REGION", "OSD_VERBOSITY", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_REGION", "GCPHCPCTL_VERBOSITY"} {
+		t.Setenv(name, "")
+	}
 	const path = "/apis/gcp.managed.openshift.io/v1/namespaces/customer/rolebindings"
 	const note = "Note: authorization changes may take a moment to propagate globally.\n"
 	condition := "demo*"

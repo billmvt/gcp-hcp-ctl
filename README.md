@@ -4,6 +4,24 @@ CLI for managing GCP Hosted Control Plane (HCP) clusters.
 
 Part of the [GCP HCP](https://github.com/openshift-online/gcp-hcp) project. See [design decisions](https://github.com/openshift-online/gcp-hcp/tree/main/design-decisions) for architectural context.
 
+> **Renamed from `gcphcpctl` to `osd`.** The binary is now published as `osd`
+> (release assets `osd_*`), environment variables are `OSD_*`, and the config
+> directory is `~/.osd`. Backward compatibility is preserved where possible:
+> the old `GCPHCPCTL_*` environment variables are still read when the
+> corresponding `OSD_*` variable is unset, and an existing `~/.gcphcpctl`
+> directory (config, update-check cache, companion sessions) keeps being used
+> until `~/.osd` exists. One manual step is required: a `gcphcpctl` binary
+> cannot self-update across the rename because release assets switched from
+> `gcphcpctl_*` to `osd_*`, so download the new `osd` binary once from the
+> [releases page](https://github.com/openshift-online/gcp-hcp-ctl/releases).
+>
+> Kubeconfigs written by `gcphcpctl cluster login` store the old binary name in
+> their exec credential (`gcphcpctl auth token ...`), so kubectl authentication
+> breaks once `gcphcpctl` is removed from PATH. Before removing the old binary,
+> re-run `osd cluster login <cluster>` for every cluster you log in to — with
+> `--kubeconfig <path>` for kubeconfigs outside the default location — which
+> rewrites the stored exec command to `osd auth token`.
+
 ## Quick Start
 
 ```bash
@@ -11,15 +29,15 @@ Part of the [GCP HCP](https://github.com/openshift-online/gcp-hcp) project. See 
 make build
 
 # Configure (project and region are required)
-mkdir -p ~/.gcphcpctl
-cat > ~/.gcphcpctl/config.yaml << EOF
+mkdir -p ~/.osd
+cat > ~/.osd/config.yaml << EOF
 project: your-gcp-project-id
 region: us-central1
 EOF
 
 # Or use flags / env vars instead
-export GCPHCPCTL_PROJECT=your-gcp-project-id
-export GCPHCPCTL_REGION=us-central1
+export OSD_PROJECT=your-gcp-project-id
+export OSD_REGION=us-central1
 ```
 
 ## Commands
@@ -30,14 +48,14 @@ Create, inspect, list, delete, and log in to clusters via the platform API serve
 
 ```bash
 # Step 1: Create network and IAM resources (customize as needed)
-gcphcpctl network create my-infra-id --project my-project --output-file network-output.json
-gcphcpctl iam create my-infra-id --version 5.0 \
+osd network create my-infra-id --project my-project --output-file network-output.json
+osd iam create my-infra-id --version 5.0 \
   --project my-project --output-file receipt.json
 
 # Step 2: Create a cluster using pre-created IAM and network configs
-# receipt.json must be a complete receipt from 'gcphcpctl iam create --version'
+# receipt.json must be a complete receipt from 'osd iam create --version'
 # (see the IAM section); cluster create refuses partial, blocked or legacy files
-gcphcpctl cluster create my-cluster \
+osd cluster create my-cluster \
   --iam-config-file receipt.json \
   --network-config-file network-output.json \
   --version 5.0
@@ -45,38 +63,38 @@ gcphcpctl cluster create my-cluster \
 # Enable the cluster Ingress capability (*.apps DNS, default wildcard certificate)
 # --enable-ingress is what opts in; the receipt always includes the ingress-op
 # service account, but the payload only wires it with the flag
-gcphcpctl cluster create my-cluster \
+osd cluster create my-cluster \
   --iam-config-file receipt.json \
   --network-config-file network-output.json \
   --version 5.0 --enable-ingress
 
 # Dry run (show payload without creating)
-gcphcpctl cluster create my-cluster \
+osd cluster create my-cluster \
   --iam-config-file receipt.json \
   --network-config-file network-output.json \
   --version 5.0 --dry-run
 
 # Get a cluster by name or ID
-gcphcpctl cluster get my-cluster
-gcphcpctl cluster get my-cluster -o json
+osd cluster get my-cluster
+osd cluster get my-cluster -o json
 
 # List all clusters
-gcphcpctl cluster list
-gcphcpctl cluster list -o json
+osd cluster list
+osd cluster list -o json
 
 # Delete a cluster (requires confirmation)
-gcphcpctl cluster delete my-cluster --confirm
+osd cluster delete my-cluster --confirm
 
 # Log in to a cluster (configures kubeconfig with gcloud exec auth)
-gcphcpctl cluster login my-cluster
+osd cluster login my-cluster
 
 # Log in with a custom kubeconfig path
-gcphcpctl cluster login my-cluster --kubeconfig ~/.kube/config
+osd cluster login my-cluster --kubeconfig ~/.kube/config
 ```
 
 Cluster commands use the platform API endpoint discovered from `--region` and
 `--env` (or their environment variables or config keys). To override the API
-endpoint, set `--api-endpoint` (hidden from help), `GCPHCPCTL_API_ENDPOINT`, or
+endpoint, set `--api-endpoint` (hidden from help), `OSD_API_ENDPOINT`, or
 the `api_endpoint` config key.
 
 For customer cluster creation, select a major.minor version such as
@@ -95,7 +113,7 @@ the API server. Select the environment explicitly, including when using endpoint
 overrides, for example:
 
 ```bash
-GCPHCPCTL_ENVIRONMENT=integration gcphcpctl cluster create my-test-cluster \
+OSD_ENVIRONMENT=integration osd cluster create my-test-cluster \
   --iam-config-file receipt.json --network-config-file network-output.json \
   --version 5.1.0-ec.3 --channel-group candidate
 ```
@@ -107,13 +125,13 @@ Version strings must not contain whitespace, a leading `v`, or build metadata:
 
 ```bash
 # Let the server select the newest eligible patch in the requested minor
-gcphcpctl cluster upgrade control-plane my-cluster --version 5.0
+osd cluster upgrade control-plane my-cluster --version 5.0
 
 # Request an exact eligible release
-gcphcpctl cluster upgrade control-plane my-cluster --version 5.0.9
+osd cluster upgrade control-plane my-cluster --version 5.0.9
 
 # Inspect the running version, target, and upgrade conditions
-gcphcpctl cluster get my-cluster
+osd cluster get my-cluster
 ```
 
 The command patches only `spec.release.version`, preserving channel and
@@ -132,42 +150,42 @@ Create, inspect, list, scale, upgrade, and delete nodepools via the platform API
 
 ```bash
 # Create a nodepool in a cluster
-gcphcpctl nodepool create my-nodepool --cluster my-cluster \
+osd nodepool create my-nodepool --cluster my-cluster \
   --zone us-central1-a --subnet my-subnet --version 5.0.0 --replicas 2
-gcphcpctl nodepool create workers --cluster my-cluster \
+osd nodepool create workers --cluster my-cluster \
   --zone us-central1-a --subnet my-subnet --version 5.0.0 \
   --replicas 3 --instance-type n2-standard-8 --disk-size 200
-gcphcpctl nodepool create workers --cluster my-cluster \
+osd nodepool create workers --cluster my-cluster \
   --zone us-central1-a --subnet my-subnet \
   --replicas 2 --version 5.1.0-ec.3 --channel-group candidate
 
 # Get a nodepool by name or ID
-gcphcpctl nodepool get my-nodepool
-gcphcpctl nodepool get my-nodepool -o json
+osd nodepool get my-nodepool
+osd nodepool get my-nodepool -o json
 
 # List all nodepools (or filter by cluster)
-gcphcpctl nodepool list
-gcphcpctl nodepool list --cluster my-cluster
-gcphcpctl nodepool list -o json
+osd nodepool list
+osd nodepool list --cluster my-cluster
+osd nodepool list -o json
 
 # Scale a nodepool
-gcphcpctl nodepool scale my-nodepool --replicas 5
+osd nodepool scale my-nodepool --replicas 5
 
 # Request an upgrade (preserves an existing schedule; immediate if none exists)
-gcphcpctl nodepool upgrade my-nodepool --version 5.0.0
+osd nodepool upgrade my-nodepool --version 5.0.0
 
 # Schedule the earliest upgrade start (RFC 3339)
-gcphcpctl nodepool upgrade my-nodepool --version 5.0.0 \
+osd nodepool upgrade my-nodepool --version 5.0.0 \
   --start-time 2026-11-20T03:00:00Z
 
 # Explicitly clear a pending schedule to make the upgrade immediately eligible
-gcphcpctl nodepool upgrade my-nodepool --version 5.0.0 --clear-start-time
+osd nodepool upgrade my-nodepool --version 5.0.0 --clear-start-time
 
 # Inspect upgrade progress and conditions on the NodePool
-gcphcpctl nodepool get my-nodepool
+osd nodepool get my-nodepool
 
 # Delete a nodepool (requires confirmation)
-gcphcpctl nodepool delete my-nodepool --confirm
+osd nodepool delete my-nodepool --confirm
 ```
 
 Upgrades update `spec.release.version` and optional `spec.release.upgradeStartTime`
@@ -186,7 +204,7 @@ separate **TARGET VERSION** while an upgrade is pending or progressing. Upgrade
 conditions appear in `nodepool get`; `-o json` and `-o yaml` return the NodePool resource.
 
 Nodepool commands use the same endpoint discovery as cluster commands, and the
-same `GCPHCPCTL_API_ENDPOINT` / `api_endpoint` escape hatch to bypass it.
+same `OSD_API_ENDPOINT` / `api_endpoint` escape hatch to bypass it.
 
 ### Platform API errors and troubleshooting
 
@@ -228,18 +246,18 @@ Use kubectl-style numeric verbosity (`--v=N` or `-v=N`) for progressively more
 HTTP detail on stderr while normal command output stays on stdout:
 
 ```bash
-gcphcpctl cluster list --v=6
+osd cluster list --v=6
 # Include the serialized JSON POST payload and successful response body:
-gcphcpctl rolebinding create test-rb --subject=user@example.com --platform-role=cluster-admin -v=8
-gcphcpctl nodepool list -v=6 -o json >nodepools.json 2>api-trace.log
-GCPHCPCTL_VERBOSITY=6 gcphcpctl cluster list
-gcphcpctl cluster list --v=0
+osd rolebinding create test-rb --subject=user@example.com --platform-role=cluster-admin -v=8
+osd nodepool list -v=6 -o json >nodepools.json 2>api-trace.log
+OSD_VERBOSITY=6 osd cluster list
+osd cluster list --v=0
 ```
 
 The default is 0. You can also set `verbosity: 6` in the config file. Flags
-override `GCPHCPCTL_VERBOSITY`, which overrides the config file; explicit `0` at a
+override `OSD_VERBOSITY`, which overrides the config file; explicit `0` at a
 higher priority disables tracing. Levels must be nonnegative integers. `-v6` and
-`-v 6` also work; bare `-v` requires a value. The standalone `gcphcpctl-ops` binary
+`-v 6` also work; bare `-v` requires a value. The standalone `osd-ops` binary
 supports the same flag and setting.
 
 - Levels 0–5: no additional HTTP tracing.
@@ -352,29 +370,29 @@ carries no signal about whether the platform will work.
 
 ```bash
 # Resolve a major.minor line and create IAM from its newest release's contract
-gcphcpctl iam create <infra-id> --version 5.0 --channel-group stable \
+osd iam create <infra-id> --version 5.0 --channel-group stable \
   --output-file receipt.json
 
 # In a non-production environment, select an exact release, including a prerelease
-gcphcpctl iam create <infra-id> --env integration --version 5.1.0-ec.3 \
+osd iam create <infra-id> --env integration --version 5.1.0-ec.3 \
   --oidc-issuer-url https://oidc.example.com/my-cluster
-gcphcpctl iam create <infra-id> --env integration --version 5.1.0-ec.3 \
+osd iam create <infra-id> --env integration --version 5.1.0-ec.3 \
   --oidc-issuer-url https://oidc.example.com --output-file receipt.json
 
 # Or derive a compliant infra ID from the cluster name (printed and recorded
 # in the receipt; re-use it verbatim to re-run or destroy)
-gcphcpctl iam create --cluster-name my-cluster --env integration --version 5.1.0-ec.3 \
+osd iam create --cluster-name my-cluster --env integration --version 5.1.0-ec.3 \
   --oidc-issuer-url https://oidc.example.com --output-file receipt.json
 
 # Verify a cluster's installation IAM against its pinned catalog contract
-gcphcpctl iam verify <cluster-name>
+osd iam verify <cluster-name>
 
 # Apply one more contract application to a cluster's installation IAM
-gcphcpctl iam update <cluster-name> --version 5.1.0-ec.4
+osd iam update <cluster-name> --version 5.1.0-ec.4
 
 # Destroy IAM infrastructure for a cluster
-gcphcpctl iam destroy <infra-id>
-gcphcpctl iam destroy <infra-id> --yes    # skip confirmation prompt
+osd iam destroy <infra-id>
+osd iam destroy <infra-id> --yes    # skip confirmation prompt
 ```
 
 `iam verify` is read-only and takes the cluster as the authority: the
@@ -445,7 +463,7 @@ All create operations are idempotent (safe to run multiple times). Destroy
 operations tolerate not-found errors gracefully.
 
 The catalog contract grants the control-plane component the permissions it
-needs to manage the worker firewall rule. Re-run `gcphcpctl iam create
+needs to manage the worker firewall rule. Re-run `osd iam create
 <infra-id> --version <version>` on clusters created before that grant existed
 to apply it (the run converges onto existing resources).
 
@@ -508,13 +526,13 @@ Cloud Routers, and Cloud NAT.
 
 ```bash
 # Create network infrastructure for a cluster
-gcphcpctl network create <infra-id>
-gcphcpctl network create <infra-id> --vpc-cidr 10.1.0.0/24
-gcphcpctl network create <infra-id> --output-file network-output.json
+osd network create <infra-id>
+osd network create <infra-id> --vpc-cidr 10.1.0.0/24
+osd network create <infra-id> --output-file network-output.json
 
 # Destroy network infrastructure for a cluster
-gcphcpctl network destroy <infra-id>
-gcphcpctl network destroy <infra-id> --yes    # skip confirmation prompt
+osd network destroy <infra-id>
+osd network destroy <infra-id> --yes    # skip confirmation prompt
 ```
 
 All create operations are idempotent (safe to run multiple times). Destroy
@@ -533,9 +551,9 @@ manually before destroying the VPC.
 
 #### Prerequisites and teardown
 
-* CPO needs `roles/compute.securityAdmin` to manage the rule. `gcphcpctl iam
+* CPO needs `roles/compute.securityAdmin` to manage the rule. `osd iam
   create` grants it, but **existing** clusters created before this role was
-  added must re-run `gcphcpctl iam create <infra-id> --version <version>`;
+  added must re-run `osd iam create <infra-id> --version <version>`;
   otherwise the `GCPFirewallRulesReady` condition reports a permission failure
   indefinitely.
 * Delete the HostedCluster before `network destroy` so CPO tears down its rule,
@@ -552,10 +570,10 @@ infrastructure with Terraform or other tooling:
 
 ```bash
 # Check project status, billing and required Google Cloud APIs
-gcphcpctl preflight --project PROJECT_ID
+osd preflight --project PROJECT_ID
 
 # Also verify existing IAM and network resources
-gcphcpctl preflight --project PROJECT_ID --region us-central1 \
+osd preflight --project PROJECT_ID --region us-central1 \
   --iam-config-file iam.json --network-config-file network.json
 ```
 
@@ -633,10 +651,10 @@ Add `--dry-run` to `network create`, `iam create`, or `nodepool create` to
 preview the intended resources without provisioning them:
 
 ```bash
-gcphcpctl network create preview-test --project PROJECT_ID --region us-east1 --dry-run
-gcphcpctl iam create preview-test --project PROJECT_ID --region us-east1 \
+osd network create preview-test --project PROJECT_ID --region us-east1 --dry-run
+osd iam create preview-test --project PROJECT_ID --region us-east1 \
   --version 5.0.2 --dry-run
-gcphcpctl nodepool create workers --project PROJECT_ID --region us-east1 \
+osd nodepool create workers --project PROJECT_ID --region us-east1 \
   --cluster my-cluster --zone us-east1-b --subnet my-subnet \
   --version 5.0.0 --replicas 2 --dry-run
 ```
@@ -674,37 +692,37 @@ without direct cluster access (Zero Operator Access).
 
 ```bash
 # Get resources (kubectl-style)
-gcphcpctl ops get pods -n hypershift
-gcphcpctl ops get nodes
-gcphcpctl ops get deployments -n kube-system
-gcphcpctl ops get hc -n clusters               # aliases: hc, hcp, np, deploy, svc, etc.
+osd ops get pods -n hypershift
+osd ops get nodes
+osd ops get deployments -n kube-system
+osd ops get hc -n clusters               # aliases: hc, hcp, np, deploy, svc, etc.
 
 # Get raw JSON response (full Kubernetes API output)
-gcphcpctl ops get pods -n hypershift -o json
+osd ops get pods -n hypershift -o json
 
 # AI-powered pod analysis (uses Vertex AI to diagnose issues from logs/events)
-gcphcpctl ops get pods my-pod -n hypershift --analyze
+osd ops get pods my-pod -n hypershift --analyze
 
 # Pod logs
-gcphcpctl ops logs my-pod -n hypershift
-gcphcpctl ops logs my-pod -n hypershift -c etcd --tail 50
+osd ops logs my-pod -n hypershift
+osd ops logs my-pod -n hypershift -c etcd --tail 50
 
 # Describe resources
-gcphcpctl ops describe pods my-pod -n hypershift
-gcphcpctl ops describe deployment my-deploy -n kube-system
+osd ops describe pods my-pod -n hypershift
+osd ops describe deployment my-deploy -n kube-system
 
 # Delete resources (pods, jobs, deployments)
-gcphcpctl ops delete pods my-pod -n clusters-abc123
-gcphcpctl ops delete pods my-pod -n clusters-abc123 --grace-period 0
+osd ops delete pods my-pod -n clusters-abc123
+osd ops delete pods my-pod -n clusters-abc123 --grace-period 0
 
 # Expand PVC storage
-gcphcpctl ops expand-volume data-etcd-0 -n clusters-abc123 --size 20Gi
+osd ops expand-volume data-etcd-0 -n clusters-abc123 --size 20Gi
 
 # etcd operations
-gcphcpctl ops etcd health -n clusters-abc123
-gcphcpctl ops etcd status -n clusters-abc123
-gcphcpctl ops etcd member-list -n clusters-abc123
-gcphcpctl ops etcd defrag -n clusters-abc123
+osd ops etcd health -n clusters-abc123
+osd ops etcd status -n clusters-abc123
+osd ops etcd member-list -n clusters-abc123
+osd ops etcd defrag -n clusters-abc123
 ```
 
 ### Workflow Management (`ops wf`)
@@ -713,39 +731,39 @@ Direct Cloud Workflow management for arbitrary workflow execution.
 
 ```bash
 # List deployed workflows
-gcphcpctl ops wf list
+osd ops wf list
 
 # List execution history for a workflow
-gcphcpctl ops wf list get --limit 5
+osd ops wf list get --limit 5
 
 # Run a workflow
-gcphcpctl ops wf run get --data '{"resource_type": "pods", "namespace": "hypershift"}'
+osd ops wf run get --data '{"resource_type": "pods", "namespace": "hypershift"}'
 
 # Run async (returns immediately)
-gcphcpctl ops wf run describe --data '{"resource_type": "pods", "name": "etcd-0"}' --async
+osd ops wf run describe --data '{"resource_type": "pods", "name": "etcd-0"}' --async
 
 # Check execution status
-gcphcpctl ops wf status get <execution-id>
+osd ops wf status get <execution-id>
 
 # Resume a paused workflow (callback)
-gcphcpctl ops wf resume approval-flow <execution-id> --data '{"approved": true}'
+osd ops wf resume approval-flow <execution-id> --data '{"approved": true}'
 ```
 
 ### Updating the CLI (`update`)
 
 ```bash
 # Check whether a newer release exists without changing anything
-gcphcpctl update --check
+osd update --check
 
 # Update to the latest GitHub release (prompts before replacing the binary)
-gcphcpctl update
+osd update
 
 # Update without the confirmation prompt
-gcphcpctl update --yes
+osd update --yes
 ```
 
 The command downloads the release archive for the current platform, verifies
-it against the release's `SHA256SUMS` file, and replaces the `gcphcpctl`
+it against the release's `SHA256SUMS` file, and replaces the `osd`
 executable in place; the new version takes effect on the next invocation.
 Release binaries are identified by a build stamp injected by the release
 pipeline, not by the version string alone: anything built locally —
@@ -759,7 +777,7 @@ instead.
 Every command also checks GitHub at most once a day and prints a warning to
 stderr when a newer release exists. The check is skipped for non-text output
 formats (`json`, `yaml`), never runs for development builds, and is silent
-when offline or rate limited. Disable it with `GCPHCPCTL_UPDATE_CHECK=false`
+when offline or rate limited. Disable it with `OSD_UPDATE_CHECK=false`
 or `update_check: false` in the config file. `GITHUB_TOKEN` is honored for
 the GitHub API requests, mainly to lift CI rate limits.
 
@@ -773,25 +791,29 @@ issuer. Explicit endpoint values take precedence over discovery, including
 values in the config file.
 
 ```bash
-gcphcpctl regions list --env integration
-gcphcpctl cluster list --region us-central1 --env integration
-gcphcpctl cluster create my-cluster --region us-central1 --env integration \
+osd regions list --env integration
+osd cluster list --region us-central1 --env integration
+osd cluster create my-cluster --region us-central1 --env integration \
   --iam-config-file receipt.json --network-config-file network-output.json \
   --version 5.0.0 --project my-project
 ```
 
 | Flag | Env Var | Config Key | Description |
 |------|---------|------------|-------------|
-| `--project` | `GCPHCPCTL_PROJECT` | `project` | GCP project ID |
-| `--region` | `GCPHCPCTL_REGION` | `region` | GCP region |
-| `--environment` / `--env` (hidden) | `GCPHCPCTL_ENVIRONMENT` | `environment` / `env` | Environment for endpoint discovery; not shown in help (default: `production`) |
+| `--project` | `OSD_PROJECT` | `project` | GCP project ID |
+| `--region` | `OSD_REGION` | `region` | GCP region |
+| `--environment` / `--env` (hidden) | `OSD_ENVIRONMENT` | `environment` / `env` | Environment for endpoint discovery; not shown in help (default: `production`) |
 | `--output` / `-o` | - | `output` | Output format: `text`, `json`, `yaml` |
-| `--v=N` / `-v=N` | `GCPHCPCTL_VERBOSITY` | `verbosity` | Nonnegative integer, default `0`; HTTP metadata at `6`, headers at `7`, JSON bodies at `8`, curl/timing at `9`, untruncated JSON at `10` |
-| `--api-endpoint` (hidden) | `GCPHCPCTL_API_ENDPOINT` | `api_endpoint` | Explicit platform API endpoint; overrides discovery; not shown in help |
-| `--oidc-endpoint` (hidden) | `GCPHCPCTL_OIDC_ENDPOINT` | `oidc_endpoint` | Explicit OIDC issuer base URL; overrides discovery; not shown in help |
-| - | `GCPHCPCTL_UPDATE_CHECK` | `update_check` | Set `false` to disable the once-daily outdated-version warning |
+| `--v=N` / `-v=N` | `OSD_VERBOSITY` | `verbosity` | Nonnegative integer, default `0`; HTTP metadata at `6`, headers at `7`, JSON bodies at `8`, curl/timing at `9`, untruncated JSON at `10` |
+| `--api-endpoint` (hidden) | `OSD_API_ENDPOINT` | `api_endpoint` | Explicit platform API endpoint; overrides discovery; not shown in help |
+| `--oidc-endpoint` (hidden) | `OSD_OIDC_ENDPOINT` | `oidc_endpoint` | Explicit OIDC issuer base URL; overrides discovery; not shown in help |
+| - | `OSD_UPDATE_CHECK` | `update_check` | Set `false` to disable the once-daily outdated-version warning |
 
-Config file location: `~/.gcphcpctl/config.yaml`
+Config file location: `~/.osd/config.yaml`
+
+Legacy names are still accepted: each `OSD_*` variable falls back to its old
+`GCPHCPCTL_*` equivalent when unset (the new name wins when both are set), and
+an existing `~/.gcphcpctl` directory is read until `~/.osd` exists.
 
 ### Endpoint discovery
 
@@ -803,8 +825,8 @@ subdomain, or — for a shared dev sector or an ephemeral CI run — the discove
 subdomain itself, e.g.:
 
 ```bash
-gcphcpctl regions list --env integration
-gcphcpctl regions list --env <infra-id>.dev
+osd regions list --env integration
+osd regions list --env <infra-id>.dev
 ```
 
 Discovered endpoints must be HTTPS under `gcp-hcp.devshift.net`. `role` and
@@ -823,7 +845,7 @@ For an environment without a discovery manifest, supply the endpoints explicitly
 ## Project Structure
 
 ```
-cmd/gcphcpctl/        Entry point for the gcphcpctl binary
+cmd/osd/        Entry point for the osd binary
 pkg/
 ├── cli/              Root command, preflight, version, completion
 ├── cluster/          Cluster lifecycle commands (create, get, list, delete, login)
@@ -856,7 +878,7 @@ hack/workflows/       Cloud Workflow YAML definitions
 ## Development
 
 ```bash
-make build    # Build bin/gcphcpctl
+make build    # Build bin/osd
 make test     # Run unit tests
 make lint     # Run go vet
 make clean    # Remove build artifacts
@@ -876,7 +898,7 @@ Enter the release tag when prompted, for example `v0.0.5`. The script checks out
 the latest `upstream/main`, runs tests, vet, and a local build, then pushes an
 annotated tag and creates a GitHub Release with generated notes. It leaves the
 checkout detached at the release commit. Tests run without an inherited
-`GCPHCPCTL_PROJECT`; your shell setting is preserved. This script creates the tag
+`OSD_PROJECT`; your shell setting is preserved. This script creates the tag
 and GitHub Release. Build and attach the binaries locally with the steps below.
 
 #### Build release downloads locally
@@ -885,7 +907,7 @@ From macOS or Linux, build Linux, macOS, and Windows binaries for both AMD64 and
 ARM64 from an existing tag:
 
 ```bash
-./hack/release-build.sh v0.0.5
+./hack/release-build.sh v0.1.0
 ```
 
 The helper builds the exact tagged source in a temporary directory without
@@ -894,8 +916,8 @@ or `sha256sum`. It ignores inherited Go build flags, workspace overrides, and
 the personal Go environment file, and pins the compiler to the Go version in
 the tagged `go.mod` (Go may download that toolchain). It writes four `.tar.gz`
 archives, two Windows `.zip` archives, and a SHA256 checksum file under
-`bin/releases/v0.0.5/`. Each archive contains only the generated executable
-(`gcphcpctl` or `gcphcpctl.exe`); local CLI configuration and authentication files
+`bin/releases/v0.1.0/`. Each archive contains only the generated executable
+(`osd` or `osd.exe`); local CLI configuration and authentication files
 are not copied. Go is cross-compiling: Linux and Windows executables must
 be tested on their respective operating systems. Archives are created in a
 fresh staging directory. The completed output replaces the previous release
@@ -906,15 +928,21 @@ packages or checksum file.
 Attach the files to the existing GitHub Release:
 
 ```bash
-gh release upload v0.0.5 \
-  bin/releases/v0.0.5/gcphcpctl_{linux,mac}_{amd64,arm64}.tar.gz \
-  bin/releases/v0.0.5/gcphcpctl_windows_{amd64,arm64}.zip \
-  bin/releases/v0.0.5/gcphcpctl_v0.0.5_SHA256SUMS \
+gh release upload v0.1.0 \
+  bin/releases/v0.1.0/osd_{linux,mac}_{amd64,arm64}.tar.gz \
+  bin/releases/v0.1.0/osd_windows_{amd64,arm64}.zip \
+  bin/releases/v0.1.0/osd_v0.1.0_SHA256SUMS \
   --repo openshift-online/gcp-hcp-ctl
 ```
 
 Use the desired release tag in both commands. Building does not create or push
 tags or upload files, and you can keep an existing release and tag.
+
+Tags from before the rename keep their historical names: building one produces
+`gcphcpctl_*` archives and a `gcphcpctl_<tag>_SHA256SUMS` checksum file (the
+helper prints a notice when it does this), and each archive contains the
+`gcphcpctl`/`gcphcpctl.exe` executable. Substitute those filenames, and the
+matching executable description, when uploading a rebuild of a pre-rename tag.
 
 ### Prerequisites
 
@@ -946,8 +974,8 @@ The CLI has the following command categories:
 
 - **Cluster lifecycle commands** (`cluster`): Create, inspect, list, delete, and
   login to clusters via the platform API server. The `cluster create` flow
-  requires pre-provisioned IAM and network config files from `gcphcpctl iam create`
-  and `gcphcpctl network create`. This ensures customers retain full control over
+  requires pre-provisioned IAM and network config files from `osd iam create`
+  and `osd network create`. This ensures customers retain full control over
   network topology, CIDR ranges, and connectivity. The `cluster login`
   command configures a kubeconfig context with gcloud exec-based authentication
   by resolving the cluster's API endpoint from the platform API status data. Cluster
@@ -967,12 +995,12 @@ The CLI has the following command categories:
 - **Operational commands** (`ops`): Debug and remediate running clusters via
   Cloud Workflows (Zero Operator Access pattern). The `ops` subtree is
   self-contained under `pkg/ops/` with no dependencies on `pkg/cli/`, allowing
-  extraction into a standalone plugin binary (`gcphcpctl-ops`). A stub entry
+  extraction into a standalone plugin binary (`osd-ops`). A stub entry
   point exists at `cmd/ops/main.go` for when that separation is needed.
 
 All commands inherit global `--project` and `--region` flags from the root
 command. Environment selection (default `production`) and explicit endpoint
-overrides are available through flags, `GCPHCPCTL_*` environment variables, or
+overrides are available through flags, `OSD_*` environment variables, or
 config, but are hidden from help. Cluster and nodepool commands require either a
 discoverable region and environment or an explicit endpoint. Configuration
 follows the priority: CLI flags > environment variables > config file.
@@ -985,33 +1013,33 @@ follows the priority: CLI flags > environment variables > config file.
 ### Access management
 
 Access-management commands use the public Platform API and the customer GCP
-project selected by `--project`, `GCPHCPCTL_PROJECT`, or configuration as their
+project selected by `--project`, `OSD_PROJECT`, or configuration as their
 namespace. Selecting a project does not grant authority there. Initial
 `service-admin` bootstrap is handled by activation/Marketplace, not this CLI.
 
 ```bash
 # Create a custom permission bundle.
-gcphcpctl --project customer-project role create limited-operations \
+osd --project customer-project role create limited-operations \
   --permission cluster.get --permission nodepool.get
 
 # Replace the COMPLETE permission set; omitted permissions are removed.
-gcphcpctl --project customer-project role update limited-operations \
+osd --project customer-project role update limited-operations \
   --permission cluster.get --permission nodepool.get --permission nodepool.list
 
 # Grant one user a platform role or a custom role, using independent bindings.
-gcphcpctl --project customer-project rolebinding create alice-viewer \
+osd --project customer-project rolebinding create alice-viewer \
   --subject alice@example.com --platform-role cluster-viewer
-gcphcpctl --project customer-project rolebinding create alice-limited \
+osd --project customer-project rolebinding create alice-limited \
   --subject alice@example.com --role limited-operations
 
 # Audit grants, including full objects in JSON or YAML.
-gcphcpctl --project customer-project rolebinding list --subject alice@example.com
-gcphcpctl --project customer-project rolebinding get alice-viewer -o yaml
-gcphcpctl --project customer-project role list -o json
-gcphcpctl --project customer-project role get limited-operations
+osd --project customer-project rolebinding list --subject alice@example.com
+osd --project customer-project rolebinding get alice-viewer -o yaml
+osd --project customer-project role list -o json
+osd --project customer-project role get limited-operations
 
 # Revoke ONLY this named grant; other bindings remain effective.
-gcphcpctl --project customer-project rolebinding delete alice-viewer --confirm
+osd --project customer-project rolebinding delete alice-viewer --confirm
 ```
 
 Create never overwrites an existing name. Role update uses GET followed by PUT,
@@ -1056,20 +1084,20 @@ are preserved; no name/region identifier validation is performed locally.
 
 ```sh
 # Two requirements, ANDed; alternatives within a requirement.
-gcphcpctl --project customer-project rolebinding create regional-viewer \
+osd --project customer-project rolebinding create regional-viewer \
   --subject alice@example.com --platform-role cluster-viewer \
   --condition 'region In ["us-east1", "europe-*"]' \
   --condition 'name In ["demo-*"]'
 
 # Replace the complete list, not append.
-gcphcpctl --project customer-project rolebinding update regional-viewer \
+osd --project customer-project rolebinding update regional-viewer \
   --condition 'region NotIn ["us-central1"]'
 
 # Clear restrictions, broadening this grant.
-gcphcpctl --project customer-project rolebinding update regional-viewer --clear-conditions
+osd --project customer-project rolebinding update regional-viewer --clear-conditions
 
 # Preserve conditions during an unrelated update.
-gcphcpctl --project customer-project rolebinding update regional-viewer --subject bob@example.com
+osd --project customer-project rolebinding update regional-viewer --subject bob@example.com
 ```
 
 Shell single quotes protect JSON quotes, spaces, commas and stars; apostrophes
@@ -1135,16 +1163,16 @@ project selection; unit tests do not use live credentials.
 ### Discover platform roles
 
 ```bash
-gcphcpctl platformrole list --env integration --region us-central1
-gcphcpctl platformrole get cluster-viewer --env integration --region us-central1
-gcphcpctl platformrole get service-admin --api-endpoint https://API_HOST -o yaml
-gcphcpctl platformrole list --env integration --region us-central1 -o json
+osd platformrole list --env integration --region us-central1
+osd platformrole get cluster-viewer --env integration --region us-central1
+osd platformrole get service-admin --api-endpoint https://API_HOST -o yaml
+osd platformrole list --env integration --region us-central1 -o json
 ```
 
 All authenticated users can discover system-managed PlatformRoles and their
 complete permission sets, without a RoleBinding or additional discovery grant.
 The commands are read-only and always use platform-scoped public API paths.
-Project values from `--project`, `GCPHCPCTL_PROJECT`, or config are accepted but
+Project values from `--project`, `OSD_PROJECT`, or config are accepted but
 ignored; they do not filter the catalog. Environment and region still select
 the service instance. Namespaced commands such as `role` and `rolebinding`
 continue to require a project.

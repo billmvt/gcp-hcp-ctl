@@ -23,10 +23,10 @@ func newDenyCmd() *cobra.Command {
 
 Examples:
   # Deny a grant
-  gcphcpctl ops pam deny fd166e71-574a-4420-ba5f-60d5de2e87c9 --reason "not justified"
+  osd ops pam deny fd166e71-574a-4420-ba5f-60d5de2e87c9 --reason "not justified"
 
   # Specify entitlement explicitly
-  gcphcpctl ops pam deny fd166e71-574a-4420-ba5f-60d5de2e87c9 --entitlement wf-invoker`,
+  osd ops pam deny fd166e71-574a-4420-ba5f-60d5de2e87c9 --entitlement wf-invoker`,
 
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

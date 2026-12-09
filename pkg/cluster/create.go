@@ -55,12 +55,12 @@ func newCreateCmd() *cobra.Command {
 
 Requires pre-created IAM and network resources passed as config files:
 
-  gcphcpctl cluster create my-cluster \
+  osd cluster create my-cluster \
     --iam-config-file receipt.json \
     --network-config-file network-output.json \
     --version 5.0
 
-Use 'gcphcpctl iam create' and 'gcphcpctl network create' to provision
+Use 'osd iam create' and 'osd network create' to provision
 the required resources first. This gives you full control over network
 topology, CIDR ranges, and connectivity to on-premises networks.
 
@@ -86,8 +86,8 @@ after the cluster exists.`,
 		},
 	}
 
-	cmd.Flags().StringVar(&opts.iamConfigFile, "iam-config-file", "", "Path to IAM config JSON from 'gcphcpctl iam create' (required)")
-	cmd.Flags().StringVar(&opts.networkConfigFile, "network-config-file", "", "Path to network config JSON from 'gcphcpctl network create' (required)")
+	cmd.Flags().StringVar(&opts.iamConfigFile, "iam-config-file", "", "Path to IAM config JSON from 'osd iam create' (required)")
+	cmd.Flags().StringVar(&opts.networkConfigFile, "network-config-file", "", "Path to network config JSON from 'osd network create' (required)")
 	cmd.Flags().BoolVar(&opts.enableIngress, "enable-ingress", false, "Enable the cluster Ingress capability (the IAM receipt already carries the ingress-op account); cannot be enabled after creation")
 	cmd.Flags().StringVar(&opts.endpointAccess, "endpoint-access", "PublicAndPrivate", "API server endpoint access: Private or PublicAndPrivate")
 	cmd.Flags().StringVar(&opts.version, "version", "", "OpenShift major.minor version (e.g. 5.0)")
@@ -101,10 +101,10 @@ after the cluster exists.`,
 
 func (o *createOptions) run(cmd *cobra.Command, clusterName string) error {
 	if o.iamConfigFile == "" {
-		return fmt.Errorf("--iam-config-file is required; create IAM resources first with 'gcphcpctl iam create'")
+		return fmt.Errorf("--iam-config-file is required; create IAM resources first with 'osd iam create'")
 	}
 	if o.networkConfigFile == "" {
-		return fmt.Errorf("--network-config-file is required; create network resources first with 'gcphcpctl network create'")
+		return fmt.Errorf("--network-config-file is required; create network resources first with 'osd network create'")
 	}
 
 	switch o.endpointAccess {
@@ -241,7 +241,7 @@ func buildPayloadFromConfigs(iamConfigFile, networkConfigFile string, opts build
 	}
 
 	if iamConfig.InfraID == "" {
-		return nil, fmt.Errorf("IAM config %s has no infra ID; regenerate it with 'gcphcpctl iam create --version <version>'", iamConfigFile)
+		return nil, fmt.Errorf("IAM config %s has no infra ID; regenerate it with 'osd iam create --version <version>'", iamConfigFile)
 	}
 	if err := validateInfraID(iamConfig.InfraID); err != nil {
 		return nil, fmt.Errorf("IAM config: %w", err)
@@ -284,17 +284,17 @@ func validateIAMReceipt(path string, receipt *iam.Receipt) error {
 	switch receipt.Status {
 	case iam.ReceiptComplete:
 	case iam.ReceiptPartial, iam.ReceiptBlocked:
-		return fmt.Errorf("IAM config %s is a %s receipt; a partial or blocked receipt cannot be wired into a cluster — re-run 'gcphcpctl iam create <infra-id> --version <version>' (the run converges onto existing resources) and pass the resulting complete receipt", path, receipt.Status)
+		return fmt.Errorf("IAM config %s is a %s receipt; a partial or blocked receipt cannot be wired into a cluster — re-run 'osd iam create <infra-id> --version <version>' (the run converges onto existing resources) and pass the resulting complete receipt", path, receipt.Status)
 	case "":
-		return fmt.Errorf("IAM config %s is not a receipt: it predates the catalog-driven flow or was not produced by 'gcphcpctl iam create --version' — re-run 'gcphcpctl iam create <infra-id> --version <version> --output-file %s' and pass the resulting receipt", path, path)
+		return fmt.Errorf("IAM config %s is not a receipt: it predates the catalog-driven flow or was not produced by 'osd iam create --version' — re-run 'osd iam create <infra-id> --version <version> --output-file %s' and pass the resulting receipt", path, path)
 	default:
 		return fmt.Errorf("IAM config %s has unknown receipt status %q", path, receipt.Status)
 	}
 	if receipt.ContractName == "" || receipt.ContractUID == "" || receipt.ContractDigest == "" || receipt.PlanFingerprint == "" {
-		return fmt.Errorf("IAM config %s is missing contract pinning (contractName, contractUid, contractDigest or planFingerprint); regenerate it with 'gcphcpctl iam create <infra-id> --version <version>'", path)
+		return fmt.Errorf("IAM config %s is missing contract pinning (contractName, contractUid, contractDigest or planFingerprint); regenerate it with 'osd iam create <infra-id> --version <version>'", path)
 	}
 	if receipt.Plan == nil {
-		return fmt.Errorf("IAM config %s is missing the rendered plan; regenerate it with 'gcphcpctl iam create <infra-id> --version <version>'", path)
+		return fmt.Errorf("IAM config %s is missing the rendered plan; regenerate it with 'osd iam create <infra-id> --version <version>'", path)
 	}
 	return nil
 }
@@ -344,7 +344,7 @@ func assemblePayload(iamOutput *iam.Receipt, netOutput *network.CreateOutput, op
 	if opts.enableIngress {
 		ingressEmail = strings.TrimSpace(iamOutput.ServiceAccounts[iam.IngressServiceAccountName])
 		if ingressEmail == "" {
-			return nil, fmt.Errorf("IAM config missing required service account: %s (regenerate the receipt with 'gcphcpctl iam create <infra-id> --version <version>')", iam.IngressServiceAccountName)
+			return nil, fmt.Errorf("IAM config missing required service account: %s (regenerate the receipt with 'osd iam create <infra-id> --version <version>')", iam.IngressServiceAccountName)
 		}
 	}
 

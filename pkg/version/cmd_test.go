@@ -44,7 +44,7 @@ func executeVersionTestCommand(t *testing.T, client *platformapi.Client, args ..
 func executeVersionTestCommandWithFormat(t *testing.T, client *platformapi.Client, configuredFormat string, args ...string) (error, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	root := &cobra.Command{Use: "gcphcpctl", SilenceUsage: true}
+	root := &cobra.Command{Use: "osd", SilenceUsage: true}
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	var outputFormat string
@@ -351,7 +351,7 @@ func (f *fakeRegionResolver) Region(_ context.Context, cfg *config.Config) (disc
 // versions pre-run reads. The optional client is injected by the root pre-run,
 // mirroring the real parent hook, so resolution is exercised without credentials.
 func newVersionResolutionRoot(resolver regionResolver, client *platformapi.Client) *cobra.Command {
-	root := &cobra.Command{Use: "gcphcpctl", SilenceUsage: true, SilenceErrors: true}
+	root := &cobra.Command{Use: "osd", SilenceUsage: true, SilenceErrors: true}
 	root.PersistentFlags().String("api-endpoint", "", "")
 	root.PersistentFlags().String("project", "", "")
 	root.PersistentFlags().String("environment", "", "")

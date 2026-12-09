@@ -5,11 +5,11 @@ import (
 	"os"
 
 	"github.com/openshift-online/gcp-hcp-ctl/internal/exit"
-	gcphcpcli "github.com/openshift-online/gcp-hcp-ctl/pkg/cli"
+	osdcli "github.com/openshift-online/gcp-hcp-ctl/pkg/cli"
 )
 
 func main() {
-	if err := gcphcpcli.Execute(); err != nil {
+	if err := osdcli.Execute(); err != nil {
 		var coded *exit.Error
 		if errors.As(err, &coded) {
 			os.Exit(coded.Code)

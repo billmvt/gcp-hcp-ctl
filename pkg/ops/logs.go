@@ -28,16 +28,16 @@ Works like kubectl logs but runs through Cloud Workflows.
 
 Examples:
   # Get logs for a pod
-  gcphcpctl ops logs kube-apiserver-abc123 -n clusters-test-pd-test-pd
+  osd ops logs kube-apiserver-abc123 -n clusters-test-pd-test-pd
 
   # Get logs from a specific container
-  gcphcpctl ops logs my-pod -n default -c my-container
+  osd ops logs my-pod -n default -c my-container
 
   # Get last 50 lines
-  gcphcpctl ops logs my-pod -n default --tail 50
+  osd ops logs my-pod -n default --tail 50
 
   # Get logs from previous container instance (crashloop debugging)
-  gcphcpctl ops logs my-pod -n default --previous`,
+  osd ops logs my-pod -n default --previous`,
 
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -107,7 +107,7 @@ Examples:
 						fmt.Fprintf(os.Stderr, "  - %v\n", c)
 					}
 				}
-				fmt.Fprintf(os.Stderr, "\nUse: gcphcpctl ops logs %s -n %s -c <container>\n", podName, namespace)
+				fmt.Fprintf(os.Stderr, "\nUse: osd ops logs %s -n %s -c <container>\n", podName, namespace)
 				return fmt.Errorf("container name required")
 			}
 

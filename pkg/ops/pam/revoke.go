@@ -25,10 +25,10 @@ Use this to release access you no longer need instead of waiting for expiry.
 
 Examples:
   # Revoke a grant
-  gcphcpctl ops pam revoke fd166e71-574a-4420-ba5f-60d5de2e87c9 --reason "work completed"
+  osd ops pam revoke fd166e71-574a-4420-ba5f-60d5de2e87c9 --reason "work completed"
 
   # Specify entitlement explicitly
-  gcphcpctl ops pam revoke fd166e71-574a-4420-ba5f-60d5de2e87c9 --entitlement wf-invoker`,
+  osd ops pam revoke fd166e71-574a-4420-ba5f-60d5de2e87c9 --entitlement wf-invoker`,
 
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

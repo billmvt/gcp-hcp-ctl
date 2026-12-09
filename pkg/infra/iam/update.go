@@ -83,7 +83,7 @@ type updateDriftError struct {
 }
 
 func (e *updateDriftError) Error() string {
-	return fmt.Sprintf("update refused: %d drift finding(s) need manual remediation first: %s; run 'gcphcpctl iam verify %s' for the full report",
+	return fmt.Sprintf("update refused: %d drift finding(s) need manual remediation first: %s; run 'osd iam verify %s' for the full report",
 		len(e.refusals), strings.Join(e.refusals, "; "), e.verification.Cluster)
 }
 
@@ -475,7 +475,7 @@ guarded against concurrent changes.
 
 Applying a contract the cluster already pins is a no-op. The drift gate
 refuses the update when verification finds state that must be remediated
-manually first; run 'gcphcpctl iam verify <cluster>' for the full report.
+manually first; run 'osd iam verify <cluster>' for the full report.
 
 Exit codes: 0 applied or already applied, 1 drift refused the update,
 2 error.`,
@@ -489,7 +489,7 @@ Exit codes: 0 applied or already applied, 1 drift refused the update,
 			}
 			opts.ProjectID, _ = cmd.Flags().GetString("project")
 			if opts.ProjectID == "" {
-				return usageError(fmt.Errorf("--project is required (or set GCPHCPCTL_PROJECT)"))
+				return usageError(fmt.Errorf("--project is required (or set OSD_PROJECT)"))
 			}
 			return nil
 		},

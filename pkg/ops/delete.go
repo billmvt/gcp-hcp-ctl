@@ -26,16 +26,16 @@ Supported resource types: pods, jobs, deployments.
 
 Examples:
   # Delete a pod
-  gcphcpctl ops delete pods my-pod -n clusters-abc123
+  osd ops delete pods my-pod -n clusters-abc123
 
   # Delete a deployment
-  gcphcpctl ops delete deployments my-deploy -n clusters-abc123
+  osd ops delete deployments my-deploy -n clusters-abc123
 
   # Force delete a pod (grace period 0)
-  gcphcpctl ops delete pods my-pod -n clusters-abc123 --grace-period 0
+  osd ops delete pods my-pod -n clusters-abc123 --grace-period 0
 
   # Short aliases work too
-  gcphcpctl ops delete po my-pod -n clusters-abc123`,
+  osd ops delete po my-pod -n clusters-abc123`,
 
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {

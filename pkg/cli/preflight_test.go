@@ -46,7 +46,7 @@ func TestPreflightValidationThroughRoot(t *testing.T) {
 		{name: "legacy IAM rejected by shared loader", config: "project: test-project\nregion: us-central1\n", iam: `{}`, args: []string{"--iam-config-file", "iam.json", "--network-config-file", "network.json"}, wantErr: "not a receipt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, name := range []string{"GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_API_ENDPOINT", "GCPHCPCTL_OIDC_ENDPOINT", "GCPHCPCTL_VERBOSITY"} {
+			for _, name := range []string{"OSD_PROJECT", "OSD_REGION", "OSD_ENVIRONMENT", "OSD_API_ENDPOINT", "OSD_OIDC_ENDPOINT", "OSD_VERBOSITY", "GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_API_ENDPOINT", "GCPHCPCTL_OIDC_ENDPOINT", "GCPHCPCTL_VERBOSITY"} {
 				t.Setenv(name, "")
 			}
 			dir := t.TempDir()
@@ -275,7 +275,7 @@ func TestPreflightThroughRoot(t *testing.T) {
 		{name: "missing ingress is blocked", format: "json", enableIngress: true, missingIngress: true, wantErr: "missing required service account: ingress-op"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, name := range []string{"GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_API_ENDPOINT", "GCPHCPCTL_OIDC_ENDPOINT", "GCPHCPCTL_VERBOSITY"} {
+			for _, name := range []string{"OSD_PROJECT", "OSD_REGION", "OSD_ENVIRONMENT", "OSD_API_ENDPOINT", "OSD_OIDC_ENDPOINT", "OSD_VERBOSITY", "GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_API_ENDPOINT", "GCPHCPCTL_OIDC_ENDPOINT", "GCPHCPCTL_VERBOSITY"} {
 				t.Setenv(name, "")
 			}
 			dir := t.TempDir()

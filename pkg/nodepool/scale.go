@@ -19,8 +19,8 @@ func newScaleCmd() *cobra.Command {
 		Short: "Scale a nodepool's replica count",
 		Long: `Scale the number of replicas for a nodepool.
 
-  gcphcpctl nodepool scale my-nodepool --replicas 5
-  gcphcpctl nodepool scale my-nodepool --replicas 0`,
+  osd nodepool scale my-nodepool --replicas 5
+  osd nodepool scale my-nodepool --replicas 0`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return fmt.Errorf("nodepool name is required\n\nUsage: %s", cmd.UseLine())

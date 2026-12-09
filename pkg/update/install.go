@@ -82,7 +82,7 @@ func Install(ctx context.Context, release *Release, opts *InstallOptions) (*Inst
 		}
 	}
 
-	workDir, err := os.MkdirTemp("", "gcphcpctl-update-")
+	workDir, err := os.MkdirTemp("", "osd-update-")
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func findAsset(release *Release, name string) *Asset {
 func currentExecutable() (string, error) {
 	exe, err := osExecutable()
 	if err != nil {
-		return "", fmt.Errorf("locating the gcphcpctl executable: %w", err)
+		return "", fmt.Errorf("locating the osd executable: %w", err)
 	}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		return resolved, nil
@@ -183,7 +183,7 @@ func checksumFor(sums, assetName string) (string, bool) {
 }
 
 // updateLockStaleAfter is how old a lock file may be before a concurrent
-// gcphcpctl update considers it abandoned (for example after a crash) and
+// osd update considers it abandoned (for example after a crash) and
 // breaks it.
 const updateLockStaleAfter = 10 * time.Minute
 
@@ -206,7 +206,7 @@ func acquireUpdateLock(exe string) (*os.File, error) {
 		}
 		info, statErr := os.Stat(lockPath)
 		if statErr != nil || time.Since(info.ModTime()) < updateLockStaleAfter {
-			return nil, fmt.Errorf("another gcphcpctl update appears to be in progress; wait for it to finish or remove %s", lockPath)
+			return nil, fmt.Errorf("another osd update appears to be in progress; wait for it to finish or remove %s", lockPath)
 		}
 		os.Remove(lockPath) // abandoned lock from a crashed updater
 	}
@@ -231,7 +231,7 @@ func replaceExecutable(exe string, binary []byte) error {
 	// create keeps concurrent updates from truncating each other's staging
 	// file, and staying on the executable's filesystem keeps the final
 	// rename atomic.
-	file, err := os.CreateTemp(dir, ".gcphcpctl.update-*")
+	file, err := os.CreateTemp(dir, ".osd.update-*")
 	if err != nil {
 		return unwritable(dir, err)
 	}
@@ -285,5 +285,5 @@ func replaceExecutable(exe string, binary []byte) error {
 }
 
 func unwritable(dir string, err error) error {
-	return fmt.Errorf("cannot update the binary in %s: %w (if gcphcpctl was installed by a package manager, update it that way or download from https://github.com/%s/releases)", dir, err, DefaultRepo)
+	return fmt.Errorf("cannot update the binary in %s: %w (if osd was installed by a package manager, update it that way or download from https://github.com/%s/releases)", dir, err, DefaultRepo)
 }

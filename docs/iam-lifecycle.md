@@ -1,7 +1,7 @@
 # IAM lifecycle for GCP Hosted Control Plane clusters
 
 This guide walks through the full lifecycle of the IAM resources a GCP HCP
-cluster needs, from creation to teardown, using the `gcphcpctl iam` commands.
+cluster needs, from creation to teardown, using the `osd iam` commands.
 
 ## The model in one paragraph
 
@@ -21,17 +21,17 @@ The catalog is browsable before you commit to anything:
 
 ```bash
 # Which releases exist
-gcphcpctl versions list
+osd versions list
 
 # Which IAM contract a release uses — this is the mapping
 # 'iam create --version' resolves through
-gcphcpctl versions get <version>
+osd versions get <version>
 
 # Every IAM contract in the catalog, with its digest and verification state
-gcphcpctl wifconfigtemplate list
+osd wifconfigtemplate list
 
 # Exactly what a contract installs: roles, permissions, accounts, grants
-gcphcpctl wifconfigtemplate get <contract-name>
+osd wifconfigtemplate get <contract-name>
 ```
 
 `wifconfigtemplate get` is a free preview of the plan: text mode summarizes
@@ -54,12 +54,12 @@ iam create ──▶ cluster create ──▶ iam verify ──▶ iam update �
 
 ```bash
 # Pass an infra ID explicitly
-gcphcpctl iam create <infra-id> --version <version> \
+osd iam create <infra-id> --version <version> \
   --oidc-issuer-url https://oidc.example.com/<infra-id> \
   --output-file receipt.json
 
 # Or derive a compliant infra ID from the cluster name
-gcphcpctl iam create --cluster-name <cluster-name> --version <version> \
+osd iam create --cluster-name <cluster-name> --version <version> \
   --oidc-issuer-url https://oidc.example.com \
   --output-file receipt.json
 ```
@@ -110,7 +110,7 @@ contract's length bound; the CLI rejects anything else before writing.
 ### 2. `cluster create` — hand the receipt over
 
 ```bash
-gcphcpctl cluster create <cluster-name> --iam-config-file receipt.json ...
+osd cluster create <cluster-name> --iam-config-file receipt.json ...
 ```
 
 The complete receipt is the only accepted input — a partial or blocked one is
@@ -122,7 +122,7 @@ installation's IAM should look like.
 ### 3. `iam verify` — check installation health
 
 ```bash
-gcphcpctl iam verify <cluster-name>
+osd iam verify <cluster-name>
 ```
 
 Read-only. The pinned contracts are re-fetched from the catalog and
@@ -138,7 +138,7 @@ create, after an update, or when you suspect manual changes in the project.
 ### 4. `iam update` — apply one more contract
 
 ```bash
-gcphcpctl iam update <cluster-name> --version <new-version>
+osd iam update <cluster-name> --version <new-version>
 ```
 
 The update is **gated on drift**: the verify diff runs first, and the update
@@ -166,7 +166,7 @@ verification report is printed), `2` error.
 ### 5. `cluster delete` — remove the cluster first
 
 ```bash
-gcphcpctl cluster delete <cluster-name> --confirm
+osd cluster delete <cluster-name> --confirm
 ```
 
 Delete the cluster *before* the IAM. The control plane needs this IAM to tear
@@ -177,7 +177,7 @@ without the Cluster: by the time teardown runs, the CR is always gone.
 ### 6. `iam destroy` — tear the installation's IAM down
 
 ```bash
-gcphcpctl iam destroy <infra-id>
+osd iam destroy <infra-id>
 ```
 
 CR-less by design (see step 5). The installation is discovered from the infra

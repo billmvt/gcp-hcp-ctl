@@ -22,10 +22,10 @@ git fetch upstream --tags
 git switch --detach upstream/main
 
 # Keep the caller's project setting from overriding test fixture configuration.
-env -u GCPHCPCTL_PROJECT make test
+env -u OSD_PROJECT -u GCPHCPCTL_PROJECT make test
 make lint
 make build "VERSION=$release_tag"
-./bin/gcphcpctl version
+./bin/osd version
 
 git tag -a "$release_tag" -m "Release $release_tag"
 git push upstream "$release_tag"

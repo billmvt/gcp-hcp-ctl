@@ -18,8 +18,8 @@ func TestLatestRelease(t *testing.T) {
 		gotAPITestVersion = r.Header.Get("X-GitHub-Api-Version")
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"tag_name":"v0.2.0","assets":[` +
-			`{"name":"gcphcpctl_mac_arm64.tar.gz","browser_download_url":"https://example.com/gcphcpctl_mac_arm64.tar.gz"},` +
-			`{"name":"gcphcpctl_v0.2.0_SHA256SUMS","browser_download_url":"https://example.com/gcphcpctl_v0.2.0_SHA256SUMS"}]}`))
+			`{"name":"osd_mac_arm64.tar.gz","browser_download_url":"https://example.com/osd_mac_arm64.tar.gz"},` +
+			`{"name":"osd_v0.2.0_SHA256SUMS","browser_download_url":"https://example.com/osd_v0.2.0_SHA256SUMS"}]}`))
 	}))
 	defer server.Close()
 
@@ -31,10 +31,10 @@ func TestLatestRelease(t *testing.T) {
 	if release.TagName != "v0.2.0" {
 		t.Errorf("tag = %q, want v0.2.0", release.TagName)
 	}
-	if len(release.Assets) != 2 || release.Assets[0].Name != "gcphcpctl_mac_arm64.tar.gz" {
+	if len(release.Assets) != 2 || release.Assets[0].Name != "osd_mac_arm64.tar.gz" {
 		t.Errorf("assets = %+v", release.Assets)
 	}
-	if release.Assets[1].BrowserDownloadURL != "https://example.com/gcphcpctl_v0.2.0_SHA256SUMS" {
+	if release.Assets[1].BrowserDownloadURL != "https://example.com/osd_v0.2.0_SHA256SUMS" {
 		t.Errorf("asset URL = %q", release.Assets[1].BrowserDownloadURL)
 	}
 	if want := "/repos/" + DefaultRepo + "/releases/latest"; gotPath != want {

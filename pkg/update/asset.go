@@ -12,7 +12,7 @@ import (
 )
 
 // AssetName returns the release archive name hack/release-build.sh publishes
-// for the given platform: gcphcpctl_<os>_<arch>.tar.gz (zip on Windows), with
+// for the given platform: osd_<os>_<arch>.tar.gz (zip on Windows), with
 // darwin archived as "mac".
 func AssetName(goos, goarch string) (string, error) {
 	var osName string
@@ -35,22 +35,22 @@ func AssetName(goos, goarch string) (string, error) {
 	if goos == "windows" {
 		extension = "zip"
 	}
-	return fmt.Sprintf("gcphcpctl_%s_%s.%s", osName, goarch, extension), nil
+	return fmt.Sprintf("osd_%s_%s.%s", osName, goarch, extension), nil
 }
 
 // ChecksumsAssetName returns the release's checksum file name.
 func ChecksumsAssetName(tag string) string {
-	return fmt.Sprintf("gcphcpctl_%s_SHA256SUMS", tag)
+	return fmt.Sprintf("osd_%s_SHA256SUMS", tag)
 }
 
 func binaryName(goos string) string {
 	if goos == "windows" {
-		return "gcphcpctl.exe"
+		return "osd.exe"
 	}
-	return "gcphcpctl"
+	return "osd"
 }
 
-// ExtractBinary reads the gcphcpctl executable from a release archive. The
+// ExtractBinary reads the osd executable from a release archive. The
 // archives published by hack/release-build.sh contain exactly one file; the
 // base-name match also rejects any unexpected directory components.
 func ExtractBinary(archivePath, goos string) ([]byte, error) {

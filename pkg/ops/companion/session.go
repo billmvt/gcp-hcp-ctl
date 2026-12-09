@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/cloudrun"
 )
 
@@ -31,19 +32,19 @@ type SessionLogger struct {
 const sessionMaxAge = 14 * 24 * time.Hour
 
 func sessionsBaseDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = os.Getenv("HOME")
-	}
-	return filepath.Join(home, ".gcphcpctl", "sre-companion", "sessions")
+	// Follow the CLI's config-dir resolution (~/.osd, falling back to a
+	// legacy ~/.gcphcpctl when only the old directory exists) so existing
+	// users keep their session history.
+	return filepath.Join(config.DefaultConfigDir(), "sre-companion", "sessions")
 }
 
 func projectSessionDir(project string) string {
 	return filepath.Join(sessionsBaseDir(), project)
 }
 
-// NewSessionLogger creates a session log file under ~/.gcphcpctl/sre-companion/sessions/<project>/
-// and removes stale session files across all projects.
+// NewSessionLogger creates a session log file under
+// <config dir>/sre-companion/sessions/<project>/ and removes stale session
+// files across all projects.
 func NewSessionLogger(project string) (*SessionLogger, error) {
 	go cleanupStaleSessions(sessionsBaseDir())
 

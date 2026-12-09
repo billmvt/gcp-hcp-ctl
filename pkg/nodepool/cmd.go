@@ -48,7 +48,7 @@ func NewNodePoolCmd(effective *config.Config) *cobra.Command {
 				dryRun, _ := cmd.Flags().GetBool("dry-run")
 				if dryRun {
 					if effective.Project == "" {
-						return fmt.Errorf("project is required (set --project, GCPHCPCTL_PROJECT, or project in config)")
+						return fmt.Errorf("project is required (set --project, OSD_PROJECT, or project in config)")
 					}
 					// Create has a local output flag that shadows the root flag.
 					if !cmd.Flags().Changed("output") {

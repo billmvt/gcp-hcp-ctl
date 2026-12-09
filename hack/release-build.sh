@@ -18,7 +18,7 @@ fi
 repo_root=$(git rev-parse --show-toplevel)
 release_commit=$(git rev-parse --verify "refs/tags/${release_tag}^{commit}")
 release_dir="$repo_root/bin/releases/$release_tag"
-build_dir=$(mktemp -d "${TMPDIR:-/tmp}/gcphcpctl-release.XXXXXX")
+build_dir=$(mktemp -d "${TMPDIR:-/tmp}/osd-release.XXXXXX")
 staging_dir=
 trap 'rm -rf "$build_dir"; if [[ -n "$staging_dir" ]]; then rm -rf "$staging_dir"; fi' EXIT
 mkdir -p "$build_dir/source" "$repo_root/bin/releases"
@@ -40,15 +40,26 @@ build_date=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
 ldflags="-X $module/pkg/cli.version=$release_tag -X $module/pkg/cli.commit=$release_commit -X $module/pkg/cli.date=$build_date -X $module/pkg/update.ReleaseBuild=true"
 release_files=()
 
+# Tags from before the osd rename still carry cmd/gcphcpctl. Build them with
+# their historical binary, archive, and checksums names so a manual rebuild of
+# an old release matches the assets that release originally published.
+binary_base=osd
+entry_point=./cmd/osd
+if [[ -d "$build_dir/source/cmd/gcphcpctl" ]]; then
+    binary_base=gcphcpctl
+    entry_point=./cmd/gcphcpctl
+    printf 'Pre-rename tag: building %s with historical gcphcpctl names\n' "$release_tag"
+fi
+
 for target_os in linux darwin windows; do
     archive_os="$target_os"
     if [[ "$target_os" == darwin ]]; then
         archive_os=mac
     fi
     for target_arch in amd64 arm64; do
-        binary=gcphcpctl
+        binary=$binary_base
         if [[ "$target_os" == windows ]]; then
-            binary=gcphcpctl.exe
+            binary=$binary_base.exe
         fi
         platform_dir="$build_dir/${target_os}_${target_arch}"
         mkdir -p "$platform_dir"
@@ -60,9 +71,9 @@ for target_os in linux darwin windows; do
                 GOENV=off GOFLAGS= GOWORK=off GOTOOLCHAIN="go$go_version" \
                 CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" \
                 go build -mod=readonly -trimpath -buildvcs=false -ldflags "$ldflags" \
-                -o "$platform_dir/$binary" ./cmd/gcphcpctl
+                -o "$platform_dir/$binary" "$entry_point"
         )
-        archive="gcphcpctl_${archive_os}_${target_arch}"
+        archive="${binary_base}_${archive_os}_${target_arch}"
         if [[ "$target_os" == windows ]]; then
             archive+=.zip
             zip -q -j -X "$staging_dir/$archive" "$platform_dir/$binary"
@@ -80,7 +91,7 @@ done
         sha256sum "${release_files[@]}"
     else
         shasum -a 256 "${release_files[@]}"
-    fi > "gcphcpctl_${release_tag}_SHA256SUMS"
+    fi > "${binary_base}_${release_tag}_SHA256SUMS"
 )
 
 # Replace the output only after all builds succeed; preserve previous contents.

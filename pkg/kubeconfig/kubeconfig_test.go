@@ -87,8 +87,8 @@ func TestUpdate(t *testing.T) {
 		if user.Exec == nil {
 			t.Fatal("expected exec config")
 		}
-		if user.Exec.Command != "gcphcpctl" {
-			t.Errorf("got command %q, want gcphcpctl", user.Exec.Command)
+		if user.Exec.Command != "osd" {
+			t.Errorf("got command %q, want osd", user.Exec.Command)
 		}
 		if user.Exec.APIVersion != "client.authentication.k8s.io/v1beta1" {
 			t.Errorf("got apiVersion %q", user.Exec.APIVersion)
@@ -689,14 +689,14 @@ func TestRestoreContext(t *testing.T) {
 }
 
 func TestExecCredential(t *testing.T) {
-	t.Run("When called it should return a gcphcpctl exec config with PlatformAPIAudience", func(t *testing.T) {
+	t.Run("When called it should return a osd exec config with PlatformAPIAudience", func(t *testing.T) {
 		exec := execCredential()
 
 		if exec.APIVersion != "client.authentication.k8s.io/v1beta1" {
 			t.Errorf("got APIVersion %q, want client.authentication.k8s.io/v1beta1", exec.APIVersion)
 		}
-		if exec.Command != "gcphcpctl" {
-			t.Errorf("got Command %q, want gcphcpctl", exec.Command)
+		if exec.Command != "osd" {
+			t.Errorf("got Command %q, want osd", exec.Command)
 		}
 		if len(exec.Args) != 4 {
 			t.Fatalf("got %d args, want 4: %v", len(exec.Args), exec.Args)
@@ -741,8 +741,8 @@ func TestUpdateExecCredentialAudience(t *testing.T) {
 		if user == nil || user.Exec == nil {
 			t.Fatal("expected exec config in user entry")
 		}
-		if user.Exec.Command != "gcphcpctl" {
-			t.Errorf("got command %q, want gcphcpctl", user.Exec.Command)
+		if user.Exec.Command != "osd" {
+			t.Errorf("got command %q, want osd", user.Exec.Command)
 		}
 		// The audience must always be PlatformAPIAudience — the HyperShift
 		// kube-apiserver OIDC config only accepts this fixed audience, not the

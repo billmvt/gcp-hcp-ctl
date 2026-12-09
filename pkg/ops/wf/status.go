@@ -30,13 +30,13 @@ Use --wait to block until the execution completes.
 
 Examples:
   # Check status of an execution
-  gcphcpctl ops wf status get abc123-def456
+  osd ops wf status get abc123-def456
 
   # Wait for an execution to complete
-  gcphcpctl ops wf status get abc123-def456 --wait
+  osd ops wf status get abc123-def456 --wait
 
   # JSON output
-  gcphcpctl ops wf status describe abc123-def456 -o json`,
+  osd ops wf status describe abc123-def456 -o json`,
 
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -139,7 +139,7 @@ func printStatus(result *workflows.ExecutionResult, workflowName, execID, output
 			fmt.Fprintf(os.Stdout, "  %s %s\n", cb.Method, cb.URL)
 		}
 		fmt.Fprintf(os.Stdout, "\nResume with:\n")
-		fmt.Fprintf(os.Stdout, "  gcphcpctl ops wf resume %s %s --data '{\"approved\": true}'\n", workflowName, execID)
+		fmt.Fprintf(os.Stdout, "  osd ops wf resume %s %s --data '{\"approved\": true}'\n", workflowName, execID)
 	}
 
 	if result.State == "SUCCEEDED" || result.State == "FAILED" {

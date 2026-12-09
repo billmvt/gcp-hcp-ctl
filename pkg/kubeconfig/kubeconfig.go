@@ -151,7 +151,7 @@ func save(cfg *clientcmdapi.Config, path string) error {
 }
 
 // execCredential returns an exec plugin config that calls
-// "gcphcpctl auth token --audience <PlatformAPIAudience>" to produce a fresh
+// "osd auth token --audience <PlatformAPIAudience>" to produce a fresh
 // client.authentication.k8s.io/v1beta1 ExecCredential on every kubectl
 // invocation. This removes the gcloud runtime dependency from kubectl's
 // credential refresh path.
@@ -163,7 +163,7 @@ func save(cfg *clientcmdapi.Config, path string) error {
 func execCredential() *clientcmdapi.ExecConfig {
 	return &clientcmdapi.ExecConfig{
 		APIVersion:      "client.authentication.k8s.io/v1beta1",
-		Command:         "gcphcpctl",
+		Command:         "osd",
 		Args:            []string{"auth", "token", "--audience", pkgauth.PlatformAPIAudience},
 		InteractiveMode: clientcmdapi.NeverExecInteractiveMode,
 	}

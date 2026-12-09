@@ -577,7 +577,7 @@ func executeNodepoolServer(t *testing.T, handler http.HandlerFunc, args ...strin
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	root := &cobra.Command{Use: "gcphcpctl", SilenceUsage: true}
+	root := &cobra.Command{Use: "osd", SilenceUsage: true}
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	group := NewNodePoolCmd(&config.Config{})

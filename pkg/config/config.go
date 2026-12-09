@@ -1,4 +1,4 @@
-// Package config loads and resolves gcphcpctl CLI configuration from its file,
+// Package config loads and resolves osd CLI configuration from its file,
 // environment variables, and flags.
 package config
 
@@ -31,7 +31,7 @@ func IsProductionEnvironment(environment string) bool {
 }
 
 // Config holds CLI settings from a source or the resolved effective values.
-// omitempty keeps unset fields out of marshaled output (e.g. `gcphcpctl config`);
+// omitempty keeps unset fields out of marshaled output (e.g. `osd config`);
 // it does not affect loading.
 type Config struct {
 	Project     string `yaml:"project,omitempty"`
@@ -89,13 +89,24 @@ func (c *Config) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-// DefaultConfigDir returns the default config directory path.
+// DefaultConfigDir returns the default config directory path: ~/.osd, or the
+// legacy ~/.gcphcpctl when ~/.osd does not exist but the old directory does.
+// The fallback keeps existing users' config file, update-check cache, and
+// companion sessions working without migration; new users get ~/.osd.
 func DefaultConfigDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".gcphcpctl")
+	dir := filepath.Join(home, ".osd")
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return dir
+	}
+	legacy := filepath.Join(home, ".gcphcpctl")
+	if info, err := os.Stat(legacy); err == nil && info.IsDir() {
+		return legacy
+	}
+	return dir
 }
 
 // DefaultConfigPath returns the default config file path.
@@ -134,33 +145,49 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
-// FromEnvironment reads the supported CLI environment variables. Passing the
-// lookup function keeps environment reads separate from the precedence rules.
+// FromEnvironment reads the supported CLI environment variables. OSD_*
+// variables are preferred, falling back to the legacy GCPHCPCTL_*
+// equivalents when the new variable is unset; the new name wins when both
+// are set. Passing the lookup function keeps environment reads separate from
+// the precedence rules.
 func FromEnvironment(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Project:      getenv("GCPHCPCTL_PROJECT"),
-		Region:       getenv("GCPHCPCTL_REGION"),
-		Environment:  getenv("GCPHCPCTL_ENVIRONMENT"),
-		APIEndpoint:  getenv("GCPHCPCTL_API_ENDPOINT"),
-		OIDCEndpoint: getenv("GCPHCPCTL_OIDC_ENDPOINT"),
+		Project:      envValue(getenv, "PROJECT"),
+		Region:       envValue(getenv, "REGION"),
+		Environment:  envValue(getenv, "ENVIRONMENT"),
+		APIEndpoint:  envValue(getenv, "API_ENDPOINT"),
+		OIDCEndpoint: envValue(getenv, "OIDC_ENDPOINT"),
 	}
-	if value := getenv("GCPHCPCTL_VERBOSITY"); value != "" {
+	if value := envValue(getenv, "VERBOSITY"); value != "" {
 		verbosity, err := strconv.Atoi(value)
 		if err != nil || verbosity < 0 {
 			// Atoi's error includes the raw value, which could be a secret.
-			return Config{}, fmt.Errorf("GCPHCPCTL_VERBOSITY must be a nonnegative integer")
+			return Config{}, fmt.Errorf("OSD_VERBOSITY must be a nonnegative integer")
 		}
 		cfg.Verbosity = verbosity
 		cfg.verbositySet = true
 	}
-	if value := getenv("GCPHCPCTL_UPDATE_CHECK"); value != "" {
+	if value := envValue(getenv, "UPDATE_CHECK"); value != "" {
 		enabled, err := strconv.ParseBool(value)
 		if err != nil {
-			return Config{}, fmt.Errorf("GCPHCPCTL_UPDATE_CHECK must be a boolean")
+			return Config{}, fmt.Errorf("OSD_UPDATE_CHECK must be a boolean")
 		}
 		cfg.UpdateCheck = &enabled
 	}
 	return cfg, nil
+}
+
+// envValue reads the OSD_<suffix> variable through the lookup function with a
+// fallback to its legacy GCPHCPCTL_<suffix> equivalent.
+func envValue(getenv func(string) string, suffix string) string {
+	return firstNonEmpty(getenv("OSD_"+suffix), getenv("GCPHCPCTL_"+suffix))
+}
+
+// EnvValue returns the value of the OSD_<suffix> environment variable,
+// falling back to the legacy GCPHCPCTL_<suffix> equivalent when the new
+// variable is unset (the new name wins when both are set).
+func EnvValue(suffix string) string {
+	return firstNonEmpty(os.Getenv("OSD_"+suffix), os.Getenv("GCPHCPCTL_"+suffix))
 }
 
 // Resolve merges CLI flags, environment variables, and the config file in

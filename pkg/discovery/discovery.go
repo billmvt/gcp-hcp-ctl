@@ -185,9 +185,9 @@ func EndpointRequiredError(kind Kind, environment string) error {
 		missing = "OIDC issuer"
 	}
 	if environment == "" {
-		return fmt.Errorf("no %s available: set GCPHCPCTL_ENVIRONMENT (or environment in config) so endpoint discovery can run, or contact support if it persists", missing)
+		return fmt.Errorf("no %s available: set OSD_ENVIRONMENT (or environment in config) so endpoint discovery can run, or contact support if it persists", missing)
 	}
-	return fmt.Errorf("no %s available: set --region (or GCPHCPCTL_REGION or region in config) for endpoint discovery, or contact support if it persists", missing)
+	return fmt.Errorf("no %s available: set --region (or OSD_REGION or region in config) for endpoint discovery, or contact support if it persists", missing)
 }
 
 // Resolver resolves endpoints via endpoint discovery. A resolver serves a single
@@ -234,7 +234,7 @@ func (resolver *Resolver) Region(ctx context.Context, cfg *config.Config) (Regio
 	if !found {
 		// Point the user at the single actionable next step — the command that
 		// lists valid regions — rather than inlining the region list.
-		return RegionInfo{}, fmt.Errorf("region %q is not available for the selected environment; run 'GCPHCPCTL_ENVIRONMENT=%s gcphcpctl regions list' to see available regions",
+		return RegionInfo{}, fmt.Errorf("region %q is not available for the selected environment; run 'OSD_ENVIRONMENT=%s osd regions list' to see available regions",
 			cfg.Region, strings.ToLower(strings.TrimSpace(cfg.Environment)))
 	}
 	if info.PlatformAPIEndpoint == "" {
@@ -259,7 +259,7 @@ func (resolver *Resolver) Authorization(ctx context.Context, cfg *config.Config)
 		return AuthorizationInfo{Endpoint: cfg.APIEndpoint}, nil
 	}
 	if cfg.Environment == "" {
-		return AuthorizationInfo{}, fmt.Errorf("global authorization endpoint discovery requires an environment (GCPHCPCTL_ENVIRONMENT or config)")
+		return AuthorizationInfo{}, fmt.Errorf("global authorization endpoint discovery requires an environment (OSD_ENVIRONMENT or config)")
 	}
 	manifest, err := resolver.FetchManifest(ctx, cfg.Environment)
 	if err != nil {
@@ -354,7 +354,7 @@ type discoveryHostNotFoundError struct {
 func (err *discoveryHostNotFoundError) Error() string {
 	message := fmt.Sprintf("Could not load endpoint discovery for environment %q.\n  Host: %s\n  Cause: DNS lookup returned %q.\n\nCheck the environment name and whether the discovery service is reachable.", err.environment, err.host, err.reason)
 	if envLabel(err.environment) == "dev" {
-		message += "\nFor a shared dev environment, select it with GCPHCPCTL_ENVIRONMENT=<infra-id>.dev or the environment config key."
+		message += "\nFor a shared dev environment, select it with OSD_ENVIRONMENT=<infra-id>.dev or the environment config key."
 	}
 	return message
 }
@@ -444,7 +444,7 @@ func ParseManifest(data []byte) (*Manifest, error) {
 		return nil, err
 	}
 	if wire.Version != manifestVersion {
-		return nil, fmt.Errorf("unsupported discovery manifest schemaVersion %d; this CLI supports version %d, upgrade gcphcpctl", wire.Version, manifestVersion)
+		return nil, fmt.Errorf("unsupported discovery manifest schemaVersion %d; this CLI supports version %d, upgrade osd", wire.Version, manifestVersion)
 	}
 	manifest := wire.Manifest
 	manifest.SchemaVersion = manifestVersion

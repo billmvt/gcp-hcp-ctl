@@ -22,7 +22,7 @@ func TestInstallWindowsRotation(t *testing.T) {
 	client := NewClient(WithBaseURL(server.URL))
 
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "gcphcpctl.exe")
+	exe := filepath.Join(dir, "osd.exe")
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestInstallWindowsRotation(t *testing.T) {
 	}
 
 	// No staging or lock files may survive a successful update.
-	for _, pattern := range []string{".gcphcpctl.update-*", "*.lock"} {
+	for _, pattern := range []string{".osd.update-*", "*.lock"} {
 		leftovers, err := filepath.Glob(filepath.Join(dir, pattern))
 		if err != nil {
 			t.Fatal(err)

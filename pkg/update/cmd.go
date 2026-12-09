@@ -21,16 +21,16 @@ func newUpdateCmd(currentVersion string, client *Client) *cobra.Command {
 	var checkOnly, assumeYes, force bool
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Update gcphcpctl to the latest GitHub release",
-		Long: `Update gcphcpctl to the latest GitHub release.
+		Short: "Update osd to the latest GitHub release",
+		Long: `Update osd to the latest GitHub release.
 
 Downloads the release archive for the current platform, verifies it against
-the release's SHA256SUMS file, and replaces the gcphcpctl executable in
+the release's SHA256SUMS file, and replaces the osd executable in
 place. A confirmation is required unless --yes is passed.
 
 A development build (version "dev" or a local git build) is only replaced
 when --force is passed. The once-daily outdated-version warning can be
-disabled with GCPHCPCTL_UPDATE_CHECK=false or the update_check config key.`,
+disabled with OSD_UPDATE_CHECK=false or the update_check config key.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if client == nil {
 				client = NewClient()
@@ -81,7 +81,7 @@ disabled with GCPHCPCTL_UPDATE_CHECK=false or the update_check config key.`,
 			}); err != nil {
 				return err
 			}
-			if err := writef(out, "Successfully updated to %s. Run 'gcphcpctl version' to verify.\n", release.TagName); err != nil {
+			if err := writef(out, "Successfully updated to %s. Run 'osd version' to verify.\n", release.TagName); err != nil {
 				return fmt.Errorf("updated to %s, but reporting the result failed: %w", release.TagName, err)
 			}
 			return nil

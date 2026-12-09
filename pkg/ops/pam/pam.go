@@ -18,22 +18,22 @@ Use these commands to request, approve, and monitor grants.
 
 Examples:
   # List your grants
-  gcphcpctl ops pam list
+  osd ops pam list
 
   # Request a new grant
-  gcphcpctl ops pam request --reason "investigating incident INC-123"
+  osd ops pam request --reason "investigating incident INC-123"
 
   # Check grant status
-  gcphcpctl ops pam status <grant-id>
+  osd ops pam status <grant-id>
 
   # Approve a pending grant (for approvers)
-  gcphcpctl ops pam approve <grant-id>
+  osd ops pam approve <grant-id>
 
   # Deny a pending grant (for approvers)
-  gcphcpctl ops pam deny <grant-id>
+  osd ops pam deny <grant-id>
 
   # Revoke an active grant
-  gcphcpctl ops pam revoke <grant-id> --reason "work completed"`,
+  osd ops pam revoke <grant-id> --reason "work completed"`,
 	}
 
 	cmd.AddCommand(newRequestCmd())

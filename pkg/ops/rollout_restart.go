@@ -28,14 +28,14 @@ Supported resource types: deployments, statefulsets, daemonsets.
 
 Examples:
   # Restart a deployment
-  gcphcpctl ops rollout-restart deployments operator -n hypershift
+  osd ops rollout-restart deployments operator -n hypershift
 
   # Restart a statefulset
-  gcphcpctl ops rollout-restart statefulsets etcd -n clusters-abc123
+  osd ops rollout-restart statefulsets etcd -n clusters-abc123
 
   # Short aliases work too
-  gcphcpctl ops rollout-restart deploy operator -n hypershift
-  gcphcpctl ops rollout-restart sts etcd -n clusters-abc123`,
+  osd ops rollout-restart deploy operator -n hypershift
+  osd ops rollout-restart sts etcd -n clusters-abc123`,
 
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {

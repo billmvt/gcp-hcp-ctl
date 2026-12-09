@@ -19,8 +19,8 @@ import (
 // fails in pre-run, before any network call or credential lookup, which keeps
 // the test hermetic and deterministic.
 func TestMainExitsNonzeroOnCommandFailure(t *testing.T) {
-	if os.Getenv("GCPHCPCTL_MAIN_TEST_CHILD") == "1" {
-		os.Args = []string{"gcphcpctl", "--config", os.Getenv("GCPHCPCTL_MAIN_TEST_CONFIG"), "cluster", "list"}
+	if os.Getenv("OSD_MAIN_TEST_CHILD") == "1" {
+		os.Args = []string{"osd", "--config", os.Getenv("OSD_MAIN_TEST_CONFIG"), "cluster", "list"}
 		main()
 		return
 	}
@@ -29,11 +29,12 @@ func TestMainExitsNonzeroOnCommandFailure(t *testing.T) {
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMainExitsNonzeroOnCommandFailure$")
 	tmp := t.TempDir()
 	// Give the child a minimal, hermetic environment rather than inheriting the
-	// shell's: no GCPHCPCTL_* can leak in to supply an endpoint or environment, so
-	// the child has neither. config/HOME point at an empty temp dir.
+	// shell's: no OSD_* or GCPHCPCTL_* can leak in to supply an endpoint or
+	// environment, so the child has neither. config/HOME point at an empty
+	// temp dir.
 	cmd.Env = []string{
-		"GCPHCPCTL_MAIN_TEST_CHILD=1",
-		"GCPHCPCTL_MAIN_TEST_CONFIG=" + filepath.Join(tmp, "missing-config.yaml"),
+		"OSD_MAIN_TEST_CHILD=1",
+		"OSD_MAIN_TEST_CONFIG=" + filepath.Join(tmp, "missing-config.yaml"),
 		"HOME=" + tmp,
 	}
 	var stdout, stderr bytes.Buffer

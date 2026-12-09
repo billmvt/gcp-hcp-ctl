@@ -119,25 +119,25 @@ func TestEndpointRequiredError(t *testing.T) {
 		{
 			name:         "API endpoint missing names region inputs",
 			environment:  "production",
-			wantContains: []string{"no platform API endpoint available", "--region", "GCPHCPCTL_REGION", "region in config"},
+			wantContains: []string{"no platform API endpoint available", "--region", "OSD_REGION", "region in config"},
 			wantAbsent:   hidden,
 		},
 		{
 			name:         "API endpoint missing with no environment names the environment",
-			wantContains: []string{"no platform API endpoint available", "GCPHCPCTL_ENVIRONMENT", "environment in config"},
+			wantContains: []string{"no platform API endpoint available", "OSD_ENVIRONMENT", "environment in config"},
 			wantAbsent:   append([]string{"--region"}, hidden...),
 		},
 		{
 			name:         "OIDC issuer missing names region inputs and not the API message",
 			kind:         KindOIDC,
 			environment:  "production",
-			wantContains: []string{"no OIDC issuer available", "--region", "GCPHCPCTL_REGION"},
+			wantContains: []string{"no OIDC issuer available", "--region", "OSD_REGION"},
 			wantAbsent:   append([]string{"platform API endpoint"}, hidden...),
 		},
 		{
 			name:         "OIDC issuer missing with no environment names the environment",
 			kind:         KindOIDC,
-			wantContains: []string{"no OIDC issuer available", "GCPHCPCTL_ENVIRONMENT", "environment in config"},
+			wantContains: []string{"no OIDC issuer available", "OSD_ENVIRONMENT", "environment in config"},
 			wantAbsent:   append([]string{"--region", "platform API endpoint"}, hidden...),
 		},
 	}
@@ -382,7 +382,7 @@ func TestRegion(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error for region not in manifest")
 		}
-		if !strings.Contains(err.Error(), "europe-west1") || !strings.Contains(err.Error(), "GCPHCPCTL_ENVIRONMENT=integration") || !strings.Contains(err.Error(), "gcphcpctl regions list") || strings.Contains(err.Error(), "--env") {
+		if !strings.Contains(err.Error(), "europe-west1") || !strings.Contains(err.Error(), "OSD_ENVIRONMENT=integration") || !strings.Contains(err.Error(), "osd regions list") || strings.Contains(err.Error(), "--env") {
 			t.Errorf("error should name the region and suggest the regions list command without naming the hidden flag, got %v", err)
 		}
 	})
@@ -397,7 +397,7 @@ func TestFetchManifest(t *testing.T) {
 			environment string
 			devHint     string
 		}{
-			{environment: "dev", devHint: "\nFor a shared dev environment, select it with GCPHCPCTL_ENVIRONMENT=<infra-id>.dev or the environment config key."},
+			{environment: "dev", devHint: "\nFor a shared dev environment, select it with OSD_ENVIRONMENT=<infra-id>.dev or the environment config key."},
 			{environment: "integration"},
 		} {
 			t.Run(tc.environment, func(t *testing.T) {
@@ -660,7 +660,7 @@ func TestAuthorizationResolution(t *testing.T) {
 		t.Fatalf("explicit endpoint still fetched discovery: %v", overrideFetcher.callsByURL)
 	}
 	withoutEnv, err := newResolver(overrideFetcher).Authorization(ctx, &config.Config{Region: "us-central1"})
-	if withoutEnv.Endpoint != "" || err == nil || !strings.Contains(err.Error(), "GCPHCPCTL_ENVIRONMENT") || strings.Contains(err.Error(), "--env") {
+	if withoutEnv.Endpoint != "" || err == nil || !strings.Contains(err.Error(), "OSD_ENVIRONMENT") || strings.Contains(err.Error(), "--env") {
 		t.Fatalf("missing environment: %+v, %v", withoutEnv, err)
 	}
 

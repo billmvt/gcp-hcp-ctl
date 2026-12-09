@@ -582,7 +582,7 @@ func clusterTestClient(t *testing.T, code int, body string) *platformapi.Client 
 func executeClusterTestCommand(t *testing.T, client *platformapi.Client, ctx context.Context, args ...string) (error, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	root := &cobra.Command{Use: "gcphcpctl", SilenceUsage: true}
+	root := &cobra.Command{Use: "osd", SilenceUsage: true}
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)
 	root.SetContext(ctx)

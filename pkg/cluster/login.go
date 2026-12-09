@@ -35,10 +35,10 @@ context with gcloud exec-based authentication.
 The command resolves the cluster's API endpoint from the platform API server
 (via status.hostedClusterResult.apiEndpoint).`,
 		Example: `  # Login using the cluster name
-  gcphcpctl cluster login my-cluster
+  osd cluster login my-cluster
 
   # Write to a specific kubeconfig file
-  gcphcpctl cluster login my-cluster --kubeconfig ~/.kube/config`,
+  osd cluster login my-cluster --kubeconfig ~/.kube/config`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runLogin(cmd.Context(), cmd, args[0], opts)

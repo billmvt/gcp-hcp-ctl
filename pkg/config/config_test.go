@@ -227,22 +227,43 @@ func TestLoad_ExtraFieldsIgnored(t *testing.T) {
 }
 
 func TestDefaultConfigDir(t *testing.T) {
-	dir := DefaultConfigDir()
-	if dir == "" {
-		t.Skip("could not determine home directory")
-	}
-	if filepath.Base(dir) != ".gcphcpctl" {
-		t.Errorf("expected dir to end with '.gcphcpctl', got %q", dir)
+	for _, tc := range []struct {
+		name    string
+		osdDir  bool
+		oldDir  bool
+		wantDir string
+	}{
+		{name: "new dir when neither exists", wantDir: ".osd"},
+		{name: "legacy dir when only it exists", oldDir: true, wantDir: ".gcphcpctl"},
+		{name: "new dir wins when both exist", osdDir: true, oldDir: true, wantDir: ".osd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			if tc.osdDir {
+				if err := os.MkdirAll(filepath.Join(home, ".osd"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.oldDir {
+				if err := os.MkdirAll(filepath.Join(home, ".gcphcpctl"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := DefaultConfigDir()
+			if want := filepath.Join(home, tc.wantDir); got != want {
+				t.Errorf("DefaultConfigDir() = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
 func TestDefaultConfigPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	path := DefaultConfigPath()
-	if path == "" {
-		t.Skip("could not determine home directory")
-	}
-	if filepath.Base(path) != "config.yaml" {
-		t.Errorf("expected path to end with 'config.yaml', got %q", path)
+	if want := filepath.Join(home, ".osd", "config.yaml"); path != want {
+		t.Errorf("DefaultConfigPath() = %q, want %q", path, want)
 	}
 }
 
@@ -337,11 +358,11 @@ func TestResolveOutput(t *testing.T) {
 
 func TestFromEnvironment(t *testing.T) {
 	values := map[string]string{
-		"GCPHCPCTL_PROJECT":       "project",
-		"GCPHCPCTL_REGION":        "region",
-		"GCPHCPCTL_ENVIRONMENT":   "environment",
-		"GCPHCPCTL_API_ENDPOINT":  "api",
-		"GCPHCPCTL_OIDC_ENDPOINT": "oidc",
+		"OSD_PROJECT":       "project",
+		"OSD_REGION":        "region",
+		"OSD_ENVIRONMENT":   "environment",
+		"OSD_API_ENDPOINT":  "api",
+		"OSD_OIDC_ENDPOINT": "oidc",
 	}
 	got, err := FromEnvironment(func(name string) string { return values[name] })
 	if err != nil {
@@ -350,6 +371,55 @@ func TestFromEnvironment(t *testing.T) {
 	want := Config{Project: "project", Region: "region", Environment: "environment", APIEndpoint: "api", OIDCEndpoint: "oidc"}
 	if got != want {
 		t.Errorf("FromEnvironment() = %+v, want %+v", got, want)
+	}
+}
+
+// TestFromEnvironmentLegacyNames pins the backward-compatible reads: the old
+// GCPHCPCTL_* variables are honored when the corresponding OSD_* variable is
+// unset, and the new name wins when both are set.
+func TestFromEnvironmentLegacyNames(t *testing.T) {
+	legacy := map[string]string{
+		"GCPHCPCTL_PROJECT":       "legacy-project",
+		"GCPHCPCTL_REGION":        "legacy-region",
+		"GCPHCPCTL_ENVIRONMENT":   "legacy-environment",
+		"GCPHCPCTL_API_ENDPOINT":  "legacy-api",
+		"GCPHCPCTL_OIDC_ENDPOINT": "legacy-oidc",
+	}
+	got, err := FromEnvironment(func(name string) string { return legacy[name] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Config{Project: "legacy-project", Region: "legacy-region", Environment: "legacy-environment", APIEndpoint: "legacy-api", OIDCEndpoint: "legacy-oidc"}
+	if got != want {
+		t.Errorf("FromEnvironment(legacy) = %+v, want %+v", got, want)
+	}
+
+	both := map[string]string{
+		"OSD_PROJECT":       "new-project",
+		"GCPHCPCTL_PROJECT": "legacy-project",
+		"OSD_REGION":        "new-region",
+		"GCPHCPCTL_REGION":  "legacy-region",
+	}
+	got, err = FromEnvironment(func(name string) string { return both[name] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Project != "new-project" || got.Region != "new-region" {
+		t.Errorf("OSD_* must win over GCPHCPCTL_*: %+v", got)
+	}
+}
+
+// TestEnvValue pins the direct os.Getenv-based fallback used for flag
+// defaults.
+func TestEnvValue(t *testing.T) {
+	t.Setenv("OSD_PROJECT", "")
+	t.Setenv("GCPHCPCTL_PROJECT", "legacy-project")
+	if got := EnvValue("PROJECT"); got != "legacy-project" {
+		t.Errorf("EnvValue legacy fallback = %q, want %q", got, "legacy-project")
+	}
+	t.Setenv("OSD_PROJECT", "new-project")
+	if got := EnvValue("PROJECT"); got != "new-project" {
+		t.Errorf("EnvValue new-name precedence = %q, want %q", got, "new-project")
 	}
 }
 
@@ -366,7 +436,7 @@ func TestFromEnvironmentVerbosity(t *testing.T) {
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			cfg, err := FromEnvironment(func(name string) string {
-				if name == "GCPHCPCTL_VERBOSITY" {
+				if name == "OSD_VERBOSITY" {
 					return tc.value
 				}
 				return ""
@@ -384,11 +454,28 @@ func TestFromEnvironmentVerbosity(t *testing.T) {
 	}
 }
 
+// TestFromEnvironmentVerbosityLegacyName pins the backward-compatible read of
+// the old GCPHCPCTL_VERBOSITY variable.
+func TestFromEnvironmentVerbosityLegacyName(t *testing.T) {
+	cfg, err := FromEnvironment(func(name string) string {
+		if name == "GCPHCPCTL_VERBOSITY" {
+			return "7"
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Verbosity != 7 || !cfg.verbositySet {
+		t.Errorf("legacy verbosity = %v (set %t), want 7", cfg.Verbosity, cfg.verbositySet)
+	}
+}
+
 func TestFromEnvironmentInvalidVerbosityDoesNotEchoValue(t *testing.T) {
 	for _, value := range []string{"-1", "true", "false", "6.5", "999999999999999999999999999999", "secret-token\nAuthorization: bearer ***"} {
 		t.Run(value, func(t *testing.T) {
 			_, err := FromEnvironment(func(name string) string {
-				if name == "GCPHCPCTL_VERBOSITY" {
+				if name == "OSD_VERBOSITY" {
 					return value
 				}
 				return ""
@@ -396,7 +483,7 @@ func TestFromEnvironmentInvalidVerbosityDoesNotEchoValue(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected invalid verbosity error")
 			}
-			if want := "GCPHCPCTL_VERBOSITY must be a nonnegative integer"; err.Error() != want {
+			if want := "OSD_VERBOSITY must be a nonnegative integer"; err.Error() != want {
 				t.Errorf("error = %q, want %q", err, want)
 			}
 			if strings.Contains(err.Error(), value) {
@@ -501,7 +588,7 @@ func TestFromEnvironmentUpdateCheck(t *testing.T) {
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			cfg, err := FromEnvironment(func(name string) string {
-				if name == "GCPHCPCTL_UPDATE_CHECK" {
+				if name == "OSD_UPDATE_CHECK" {
 					return tc.value
 				}
 				return ""
@@ -510,7 +597,7 @@ func TestFromEnvironmentUpdateCheck(t *testing.T) {
 				if err == nil {
 					t.Fatal("expected an invalid boolean error")
 				}
-				if want := "GCPHCPCTL_UPDATE_CHECK must be a boolean"; err.Error() != want {
+				if want := "OSD_UPDATE_CHECK must be a boolean"; err.Error() != want {
 					t.Errorf("error = %q, want %q", err.Error(), want)
 				}
 				if strings.Contains(err.Error(), tc.value) {

@@ -2,7 +2,7 @@
 // of GKE-hosted OpenShift clusters via Cloud Workflows.
 //
 // This package is self-contained so it can be extracted as a standalone plugin
-// binary (gcphcpctl-ops) without depending on the parent pkg/cli package.
+// binary (osd-ops) without depending on the parent pkg/cli package.
 package ops
 
 import (
@@ -20,18 +20,18 @@ import (
 func ValidateRequiredFlags(cmd *cobra.Command) error {
 	project, _ := cmd.Flags().GetString("project")
 	if project == "" {
-		return fmt.Errorf("--project is required (or set GCPHCPCTL_PROJECT)")
+		return fmt.Errorf("--project is required (or set OSD_PROJECT)")
 	}
 	region, _ := cmd.Flags().GetString("region")
 	if region == "" {
-		return fmt.Errorf("--region is required (or set GCPHCPCTL_REGION)")
+		return fmt.Errorf("--region is required (or set OSD_REGION)")
 	}
 	return nil
 }
 
 // NewOpsCmd creates the ops command tree. It can be registered as a subcommand
-// of the root gcphcpctl command, or used as the root command of a standalone
-// gcphcpctl-ops plugin binary.
+// of the root osd command, or used as the root command of a standalone
+// osd-ops plugin binary.
 func NewOpsCmd() *cobra.Command {
 	var opsCmd *cobra.Command
 	opsCmd = &cobra.Command{

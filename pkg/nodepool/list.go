@@ -19,8 +19,8 @@ func newListCmd() *cobra.Command {
 		Short: "List nodepools",
 		Long: `List nodepools. Optionally filter by cluster with --cluster.
 
-  gcphcpctl nodepool list
-  gcphcpctl nodepool list --cluster my-cluster`,
+  osd nodepool list
+  osd nodepool list --cluster my-cluster`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client := clientFromCmd(cmd)

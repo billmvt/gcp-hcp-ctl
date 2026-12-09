@@ -29,10 +29,10 @@ DB size in free space for defragmentation.
 
 Examples:
   # Expand etcd PVC to 20Gi
-  gcphcpctl ops expand-volume data-etcd-0 -n clusters-abc123 --size 20Gi
+  osd ops expand-volume data-etcd-0 -n clusters-abc123 --size 20Gi
 
   # Expand to 50Gi
-  gcphcpctl ops expand-volume data-etcd-1 -n clusters-abc123 --size 50Gi`,
+  osd ops expand-volume data-etcd-1 -n clusters-abc123 --size 50Gi`,
 
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

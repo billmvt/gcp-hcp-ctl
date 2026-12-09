@@ -34,12 +34,12 @@ func newCreateCmd() *cobra.Command {
 With --dry-run, print the proposed request without connecting to the platform.
 Text output includes a banner and JSON; -o json or -o yaml emits only the resource.
 
-  gcphcpctl nodepool create my-nodepool --cluster my-cluster \
+  osd nodepool create my-nodepool --cluster my-cluster \
     --zone us-central1-a --subnet my-subnet --version 5.0.0 --replicas 2
-  gcphcpctl nodepool create workers --cluster my-cluster \
+  osd nodepool create workers --cluster my-cluster \
     --zone us-central1-a --subnet my-subnet --version 5.0.0 \
     --replicas 3 --instance-type n2-standard-8 --disk-size 200
-  gcphcpctl nodepool create workers --cluster my-cluster \
+  osd nodepool create workers --cluster my-cluster \
     --zone us-central1-a --subnet my-subnet \
     --replicas 2 --version 5.1.0-ec.3 --channel-group candidate`,
 		Args: func(cmd *cobra.Command, args []string) error {

@@ -25,9 +25,9 @@ Omit --start-time to preserve any existing schedule. If there is no schedule,
 the upgrade is immediately eligible. Use --clear-start-time to clear a schedule.
 Start times must use whole seconds; fractional seconds are not supported.
 
-  gcphcpctl nodepool upgrade workers --version 5.0.0
-  gcphcpctl nodepool upgrade workers --version 5.0.0 --start-time 2026-11-20T03:00:00Z
-  gcphcpctl nodepool upgrade workers --version 5.0.0 --clear-start-time`,
+  osd nodepool upgrade workers --version 5.0.0
+  osd nodepool upgrade workers --version 5.0.0 --start-time 2026-11-20T03:00:00Z
+  osd nodepool upgrade workers --version 5.0.0 --clear-start-time`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.ExactArgs(1)(cmd, args); err != nil {
 				return err

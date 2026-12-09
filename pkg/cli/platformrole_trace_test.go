@@ -20,7 +20,7 @@ func (f platformRoleTraceTransport) RoundTrip(r *http.Request) (*http.Response, 
 // Exercise the real root command and authenticated catalog constructor. Only
 // gcloud and the network transport are replaced; no real credentials are read.
 func TestPlatformRoleTraceRedactsHostname(t *testing.T) {
-	for _, key := range []string{"GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_REGION", "GCPHCPCTL_VERBOSITY", "GCPHCPCTL_PROJECT", "GCPHCPCTL_API_ENDPOINT"} {
+	for _, key := range []string{"OSD_ENVIRONMENT", "OSD_REGION", "OSD_VERBOSITY", "OSD_PROJECT", "OSD_API_ENDPOINT", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_REGION", "GCPHCPCTL_VERBOSITY", "GCPHCPCTL_PROJECT", "GCPHCPCTL_API_ENDPOINT"} {
 		t.Setenv(key, "")
 	}
 	dir := t.TempDir()
@@ -94,7 +94,7 @@ esac
 // TestPlatformRoleInvalidEndpointDiagnostic exercises Execute's real stderr
 // output without credentials, discovery or an HTTP attempt, including with tracing.
 func TestPlatformRoleInvalidEndpointDiagnostic(t *testing.T) {
-	for _, key := range []string{"GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_REGION", "GCPHCPCTL_PROJECT", "GCPHCPCTL_API_ENDPOINT", "GCPHCPCTL_VERBOSITY"} {
+	for _, key := range []string{"OSD_ENVIRONMENT", "OSD_REGION", "OSD_PROJECT", "OSD_API_ENDPOINT", "OSD_VERBOSITY", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_REGION", "GCPHCPCTL_PROJECT", "GCPHCPCTL_API_ENDPOINT", "GCPHCPCTL_VERBOSITY"} {
 		t.Setenv(key, "")
 	}
 	dir := t.TempDir()
@@ -124,7 +124,7 @@ func TestPlatformRoleInvalidEndpointDiagnostic(t *testing.T) {
 					}
 					t.Cleanup(func() { os.Args, os.Stderr = previousArgs, previousStderr; r.Close(); w.Close() })
 					os.Stderr = w
-					os.Args = []string{"gcphcpctl", "platformrole", verb, "--api-endpoint", tc.endpoint, "--config", filepath.Join(dir, "missing.yaml"), "--v=" + strconv.Itoa(level)}
+					os.Args = []string{"osd", "platformrole", verb, "--api-endpoint", tc.endpoint, "--config", filepath.Join(dir, "missing.yaml"), "--v=" + strconv.Itoa(level)}
 					if verb == "get" {
 						os.Args = append(os.Args, "reader")
 					}

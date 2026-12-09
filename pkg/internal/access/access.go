@@ -49,7 +49,7 @@ func Group(name, short string) *cobra.Command {
 		region, _ := cmd.Flags().GetString("region")
 		environment, _ := cmd.Flags().GetString("environment")
 		if strings.TrimSpace(project) == "" {
-			return fmt.Errorf("--project is required (or set GCPHCPCTL_PROJECT or project in config)")
+			return fmt.Errorf("--project is required (or set OSD_PROJECT or project in config)")
 		}
 		resolver, _ := cmd.Context().Value(resolverKey{}).(authorizationResolver)
 		if resolver == nil {

@@ -46,7 +46,7 @@ type Client struct {
 // The project is used as the Kubernetes namespace for all scoped operations.
 func NewClient(apiEndpoint, project string, tokenSource *auth.TokenSource) (*Client, error) {
 	if project == "" {
-		return nil, fmt.Errorf("project is required (set --project, GCPHCPCTL_PROJECT, or project in config)")
+		return nil, fmt.Errorf("project is required (set --project, OSD_PROJECT, or project in config)")
 	}
 	return newClient(apiEndpoint, project, tokenSource)
 }

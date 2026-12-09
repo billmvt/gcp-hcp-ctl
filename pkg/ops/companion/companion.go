@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/cloudrun"
 	"github.com/ergochat/readline"
 	"github.com/spf13/cobra"
@@ -57,13 +58,13 @@ Available local tools are dynamically discovered from pam-gated workflows.
 
 Examples:
   # Start an interactive session
-  gcphcpctl ops sre-companion
+  osd ops sre-companion
 
   # Load a PagerDuty incident for context
-  gcphcpctl ops sre-companion --pagerduty-incident P1234567
+  osd ops sre-companion --pagerduty-incident P1234567
 
   # Use a custom service name
-  gcphcpctl ops sre-companion --service-name my-companion-agent`,
+  osd ops sre-companion --service-name my-companion-agent`,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, _ := cmd.Flags().GetString("project")
@@ -82,6 +83,13 @@ Examples:
 	cmd.Flags().StringVar(&pdIncident, "pagerduty-incident", "", "Pre-load a PagerDuty incident for context")
 
 	return cmd
+}
+
+// historyFilePath returns the readline history file, resolved like the
+// session store: under the CLI's config directory (~/.osd, falling back to a
+// legacy ~/.gcphcpctl when only the old directory exists).
+func historyFilePath() string {
+	return filepath.Join(config.DefaultConfigDir(), "sre-companion", "readline_history")
 }
 
 func runCompanion(ctx context.Context, project, region, serviceName, pdIncident string, stdout, stderr io.Writer) error {
@@ -140,8 +148,7 @@ func runCompanion(ctx context.Context, project, region, serviceName, pdIncident 
 	// Set up readline with history and colored prompt.
 	prompt := fmt.Sprintf("\n%s───────────────────────────────────────────%s\n%s%s> %s", dim, reset, bold, project, reset)
 
-	homeDir, _ := os.UserHomeDir()
-	historyFile := filepath.Join(homeDir, ".gcphcpctl", "sre-companion", "readline_history")
+	historyFile := historyFilePath()
 
 	rl, err := readline.NewFromConfig(&readline.Config{
 		Prompt:          prompt,

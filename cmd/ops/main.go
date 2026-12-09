@@ -1,5 +1,5 @@
-// Standalone entry point for the ops plugin (gcphcpctl-ops).
-// This can be built and distributed independently of the main gcphcpctl binary.
+// Standalone entry point for the ops plugin (osd-ops).
+// This can be built and distributed independently of the main osd binary.
 //
 // Build with: make build-ops
 package main
@@ -26,7 +26,7 @@ func newRootCmd() *cobra.Command {
 		verbosity    int
 	)
 	root := ops.NewOpsCmd()
-	root.Use = "gcphcpctl-ops"
+	root.Use = "osd-ops"
 	root.Short = "Operational commands for GCP HCP cluster debugging"
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		cfg, err := config.Load(configPath)
@@ -35,7 +35,9 @@ func newRootCmd() *cobra.Command {
 		}
 		environment, err := config.FromEnvironment(func(name string) string {
 			// Ignore even an invalid environment value when the flag overrides it.
-			if name == "GCPHCPCTL_VERBOSITY" && cmd.Flags().Changed("v") {
+			// Suppress both the OSD_ and legacy GCPHCPCTL_ verbosity names so the
+			// flag also overrides the old variable.
+			if cmd.Flags().Changed("v") && (name == "OSD_VERBOSITY" || name == "GCPHCPCTL_VERBOSITY") {
 				return ""
 			}
 			return os.Getenv(name)
@@ -65,11 +67,11 @@ func newRootCmd() *cobra.Command {
 		return ops.ValidateRequiredFlags(cmd)
 	}
 
-	root.PersistentFlags().StringVar(&project, "project", os.Getenv("GCPHCPCTL_PROJECT"), "GCP project ID (env: GCPHCPCTL_PROJECT)")
-	root.PersistentFlags().StringVar(&region, "region", os.Getenv("GCPHCPCTL_REGION"), "GCP region (env: GCPHCPCTL_REGION)")
+	root.PersistentFlags().StringVar(&project, "project", config.EnvValue("PROJECT"), "GCP project ID (env: OSD_PROJECT)")
+	root.PersistentFlags().StringVar(&region, "region", config.EnvValue("REGION"), "GCP region (env: OSD_REGION)")
 	root.PersistentFlags().StringVarP(&outputFormat, "output", "o", "text", "Output format: text, json, yaml")
-	root.PersistentFlags().IntVarP(&verbosity, "v", "v", 0, "HTTP tracing to stderr (0-5: no HTTP tracing; 6: metadata; 7: request headers; 8: bodies and response headers; 9: curl/timing; 10: untruncated supported bodies; env: GCPHCPCTL_VERBOSITY)")
-	root.PersistentFlags().StringVar(&configPath, "config", "", "Config file path (default: ~/.gcphcpctl/config.yaml)")
+	root.PersistentFlags().IntVarP(&verbosity, "v", "v", 0, "HTTP tracing to stderr (0-5: no HTTP tracing; 6: metadata; 7: request headers; 8: bodies and response headers; 9: curl/timing; 10: untruncated supported bodies; env: OSD_VERBOSITY)")
+	root.PersistentFlags().StringVar(&configPath, "config", "", "Config file path (default: ~/.osd/config.yaml)")
 
 	root.SilenceUsage = true
 	root.SilenceErrors = true

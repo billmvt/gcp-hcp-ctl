@@ -52,7 +52,7 @@ func TestRoleBindingConditionHelp(t *testing.T) {
 				t.Fatalf("opening should be one command-focused paragraph, not condition guidance: %q", opening)
 			}
 			for _, want := range []string{
-				fmt.Sprintf("gcphcpctl rolebinding %s <name> [flags]", command),
+				fmt.Sprintf("osd rolebinding %s <name> [flags]", command),
 				"--condition stringArray", "--subject string", "--platform-role string", "--role string",
 				"nonempty JSON string", "Only In and NotIn are supported", "replace the complete list", "sole wildcard",
 				"Independent grants remain additive", "Changes may take time to propagate",
@@ -124,10 +124,10 @@ func TestRoleBindingConditionsBeforeDiscoveryAndAuth(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", filepath.Join(dir, "missing.json"))
-	t.Setenv("GCPHCPCTL_API_ENDPOINT", "")
-	t.Setenv("GCPHCPCTL_REGION", "us-central1")
-	t.Setenv("GCPHCPCTL_ENVIRONMENT", "development")
-	t.Setenv("GCPHCPCTL_PROJECT", "customer")
+	t.Setenv("OSD_API_ENDPOINT", "")
+	t.Setenv("OSD_REGION", "us-central1")
+	t.Setenv("OSD_ENVIRONMENT", "development")
+	t.Setenv("OSD_PROJECT", "customer")
 	for _, verb := range []string{"create", "update"} {
 		for _, flags := range [][]string{{"--condition", `name == "x"`}, {"--condition", `name != "x"`}, {"--condition", ""}, {"--condition", `name In [null]`}, {"--condition", `name In ["x"]`, "--condition", "broken"}, {"--condition", `name In ["x"]`, "--clear-conditions=false"}} {
 			root := newRootCmd()

@@ -31,13 +31,13 @@ and uses the only one found, or errors if multiple exist.
 
 Examples:
   # Request with auto-discovered entitlement
-  gcphcpctl ops pam request --reason "investigating incident INC-123"
+  osd ops pam request --reason "investigating incident INC-123"
 
   # Request for a specific entitlement
-  gcphcpctl ops pam request wf-invoker --reason "deploying hotfix"
+  osd ops pam request wf-invoker --reason "deploying hotfix"
 
   # Request with custom duration, don't wait for approval
-  gcphcpctl ops pam request --reason "maintenance" --duration 2h --wait=false`,
+  osd ops pam request --reason "maintenance" --duration 2h --wait=false`,
 
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -83,7 +83,7 @@ Examples:
 			}
 
 			fmt.Fprintf(os.Stderr, "Waiting for approval... (Ctrl+C to cancel)\n")
-			fmt.Fprintf(os.Stderr, "  Check status: gcphcpctl ops pam status %s\n", grant.Name)
+			fmt.Fprintf(os.Stderr, "  Check status: osd ops pam status %s\n", grant.Name)
 
 			grant, err = client.WaitForGrant(ctx, grant.Name)
 			if err != nil {

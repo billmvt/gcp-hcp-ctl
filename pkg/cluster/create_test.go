@@ -556,7 +556,7 @@ func TestBuildPayloadFromConfigs(t *testing.T) {
 			t.Fatal("expected error for partial receipt")
 		}
 		assertErrorMsgContains(t, err, "partial")
-		assertErrorMsgContains(t, err, "re-run 'gcphcpctl iam create")
+		assertErrorMsgContains(t, err, "re-run 'osd iam create")
 	})
 
 	t.Run("When --project differs from the IAM receipt it should return error", func(t *testing.T) {
@@ -599,7 +599,7 @@ func TestBuildPayloadFromConfigs(t *testing.T) {
 			t.Fatal("expected error for blocked receipt")
 		}
 		assertErrorMsgContains(t, err, "blocked")
-		assertErrorMsgContains(t, err, "re-run 'gcphcpctl iam create")
+		assertErrorMsgContains(t, err, "re-run 'osd iam create")
 	})
 
 	t.Run("When IAM config is a legacy file without status it should be refused", func(t *testing.T) {

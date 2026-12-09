@@ -1,4 +1,4 @@
-.PHONY: build test lint clean help release
+.PHONY: build build-ops test lint clean help release
 
 MODULE  := github.com/openshift-online/gcp-hcp-ctl
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -11,10 +11,15 @@ LDFLAGS := -X $(MODULE)/pkg/cli.version=$(VERSION) \
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
-build: ## Build the gcphcpctl binary
+build: ## Build the osd binary
 	@mkdir -p bin
-	go build -ldflags "$(LDFLAGS)" -o bin/gcphcpctl ./cmd/gcphcpctl
-	@echo "Built bin/gcphcpctl"
+	go build -ldflags "$(LDFLAGS)" -o bin/osd ./cmd/osd
+	@echo "Built bin/osd"
+
+build-ops: ## Build the standalone osd-ops plugin binary
+	@mkdir -p bin
+	go build -ldflags "$(LDFLAGS)" -o bin/osd-ops ./cmd/ops
+	@echo "Built bin/osd-ops"
 
 test: ## Run unit tests
 	go test -race ./...

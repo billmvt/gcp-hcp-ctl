@@ -17,7 +17,7 @@ func TestInstallReplacesExecutable(t *testing.T) {
 	client := NewClient(WithBaseURL(server.URL))
 
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "gcphcpctl")
+	exe := filepath.Join(dir, "osd")
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestInstallReplacesExecutable(t *testing.T) {
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
 		t.Errorf("replaced binary is not executable: %v", info.Mode().Perm())
 	}
-	leftovers, err := filepath.Glob(filepath.Join(dir, ".gcphcpctl.update*"))
+	leftovers, err := filepath.Glob(filepath.Join(dir, ".osd.update*"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,16 +67,16 @@ func TestInstallReplacesExecutable(t *testing.T) {
 }
 
 func TestInstallWindowsZipArchive(t *testing.T) {
-	archive := zipBytes(t, "gcphcpctl.exe", []byte("new-windows-binary"))
+	archive := zipBytes(t, "osd.exe", []byte("new-windows-binary"))
 	assets := map[string][]byte{
-		"gcphcpctl_windows_amd64.zip": archive,
-		ChecksumsAssetName("v0.2.0"):  []byte(sha256Hex(archive) + "  gcphcpctl_windows_amd64.zip\n"),
+		"osd_windows_amd64.zip": archive,
+		ChecksumsAssetName("v0.2.0"):  []byte(sha256Hex(archive) + "  osd_windows_amd64.zip\n"),
 	}
 	server, release, _ := newFakeGitHub(t, "v0.2.0", assets)
 	client := NewClient(WithBaseURL(server.URL))
 
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "gcphcpctl.exe")
+	exe := filepath.Join(dir, "osd.exe")
 	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestInstallChecksumMismatch(t *testing.T) {
 	server, release, _ := newFakeGitHub(t, "v0.2.0", assets)
 	client := NewClient(WithBaseURL(server.URL))
 
-	exe := filepath.Join(t.TempDir(), "gcphcpctl")
+	exe := filepath.Join(t.TempDir(), "osd")
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestInstallMissingChecksumEntry(t *testing.T) {
 	server, release, _ := newFakeGitHub(t, "v0.2.0", assets)
 	client := NewClient(WithBaseURL(server.URL))
 
-	exe := filepath.Join(t.TempDir(), "gcphcpctl")
+	exe := filepath.Join(t.TempDir(), "osd")
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestInstallMissingAssets(t *testing.T) {
 	// No assets at all: the platform archive is reported missing first.
 	server, release, _ := newFakeGitHub(t, "v0.2.0", map[string][]byte{})
 	client := NewClient(WithBaseURL(server.URL))
-	_, err := Install(context.Background(), release, &InstallOptions{Client: client, Executable: filepath.Join(t.TempDir(), "gcphcpctl")})
+	_, err := Install(context.Background(), release, &InstallOptions{Client: client, Executable: filepath.Join(t.TempDir(), "osd")})
 	if err == nil || !strings.Contains(err.Error(), "has no") {
 		t.Fatalf("error = %v, want a missing asset error", err)
 	}
@@ -148,7 +148,7 @@ func TestInstallMissingAssets(t *testing.T) {
 	assets := releaseAssets(t, []byte("new-binary"))
 	delete(assets, ChecksumsAssetName("v0.2.0"))
 	server, release, _ = newFakeGitHub(t, "v0.2.0", assets)
-	_, err = Install(context.Background(), release, &InstallOptions{Client: client, Executable: filepath.Join(t.TempDir(), "gcphcpctl")})
+	_, err = Install(context.Background(), release, &InstallOptions{Client: client, Executable: filepath.Join(t.TempDir(), "osd")})
 	if err == nil || !strings.Contains(err.Error(), "SHA256SUMS") {
 		t.Fatalf("error = %v, want a missing checksums asset error", err)
 	}
@@ -166,7 +166,7 @@ func TestInstallUnwritableDirectory(t *testing.T) {
 	client := NewClient(WithBaseURL(server.URL))
 
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "gcphcpctl")
+	exe := filepath.Join(dir, "osd")
 	if err := os.WriteFile(exe, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestInstallUnwritableDirectory(t *testing.T) {
 
 func TestAcquireUpdateLock(t *testing.T) {
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "gcphcpctl")
+	exe := filepath.Join(dir, "osd")
 	lockPath := exe + ".lock"
 
 	lock, err := acquireUpdateLock(exe)

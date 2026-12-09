@@ -23,13 +23,13 @@ func newApproveCmd() *cobra.Command {
 
 Examples:
   # Approve by grant ID (entitlement auto-discovered)
-  gcphcpctl ops pam approve fd166e71-574a-4420-ba5f-60d5de2e87c9
+  osd ops pam approve fd166e71-574a-4420-ba5f-60d5de2e87c9
 
   # Approve with a reason
-  gcphcpctl ops pam approve fd166e71-574a-4420-ba5f-60d5de2e87c9 --reason "approved for maintenance window"
+  osd ops pam approve fd166e71-574a-4420-ba5f-60d5de2e87c9 --reason "approved for maintenance window"
 
   # Specify entitlement explicitly
-  gcphcpctl ops pam approve fd166e71-574a-4420-ba5f-60d5de2e87c9 --entitlement wf-invoker`,
+  osd ops pam approve fd166e71-574a-4420-ba5f-60d5de2e87c9 --entitlement wf-invoker`,
 
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -43,14 +43,14 @@ func validateRequiredFlags(cmd *cobra.Command) error {
 		return fmt.Errorf("failed to read --project flag: %w", err)
 	}
 	if project == "" {
-		return fmt.Errorf("--project is required (or set GCPHCPCTL_PROJECT)")
+		return fmt.Errorf("--project is required (or set OSD_PROJECT)")
 	}
 	region, err := cmd.Flags().GetString("region")
 	if err != nil {
 		return fmt.Errorf("failed to read --region flag: %w", err)
 	}
 	if region == "" {
-		return fmt.Errorf("--region is required (or set GCPHCPCTL_REGION)")
+		return fmt.Errorf("--region is required (or set OSD_REGION)")
 	}
 	return nil
 }

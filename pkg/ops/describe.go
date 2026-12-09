@@ -26,16 +26,16 @@ Works like kubectl describe but runs through Cloud Workflows.
 
 Examples:
   # Describe a pod
-  gcphcpctl ops describe pods my-pod -n hypershift
+  osd ops describe pods my-pod -n hypershift
 
   # Describe a deployment
-  gcphcpctl ops describe deployment my-deploy -n kube-system
+  osd ops describe deployment my-deploy -n kube-system
 
   # Describe a hosted cluster
-  gcphcpctl ops describe hc my-hc -n clusters
+  osd ops describe hc my-hc -n clusters
 
   # Describe a node (cluster-scoped, no namespace needed)
-  gcphcpctl ops describe nodes gke-node-abc123`,
+  osd ops describe nodes gke-node-abc123`,
 
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -41,7 +41,7 @@ with IAM role bindings.`,
 func validateRequiredFlags(cmd *cobra.Command) error {
 	project, _ := cmd.Flags().GetString("project")
 	if project == "" {
-		return usageError(fmt.Errorf("--project is required (or set GCPHCPCTL_PROJECT)"))
+		return usageError(fmt.Errorf("--project is required (or set OSD_PROJECT)"))
 	}
 	return nil
 }

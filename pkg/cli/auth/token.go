@@ -1,7 +1,7 @@
-// Package auth contains internal auth subcommands for gcphcpctl.
+// Package auth contains internal auth subcommands for osd.
 // The commands in this package are hidden from the main help text; they exist
 // to be used as kubectl exec credential plugins written into kubeconfig files
-// by "gcphcpctl cluster login".
+// by "osd cluster login".
 package auth
 
 import (
@@ -50,7 +50,7 @@ func newTokenCmd() *cobra.Command {
 		Long: `Fetches a Google identity token and writes a client.authentication.k8s.io/v1beta1
 ExecCredential JSON object to stdout. This command is intended to be used as a
 kubectl exec credential plugin — it is written into kubeconfig files by
-"gcphcpctl cluster login" and called automatically by kubectl.`,
+"osd cluster login" and called automatically by kubectl.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if audience == "" {

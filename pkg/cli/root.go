@@ -36,14 +36,14 @@ func newRootCmd() *cobra.Command {
 	var configPath string
 
 	root := &cobra.Command{
-		Use:   "gcphcpctl",
+		Use:   "osd",
 		Short: "CLI for managing GCP Hosted Control Plane clusters",
-		Long: `gcphcpctl is the unified CLI for managing GCP Hosted Control Plane (HCP) clusters.
+		Long: `osd is the unified CLI for managing GCP Hosted Control Plane (HCP) clusters.
 
 It provides commands for cluster lifecycle, infrastructure management,
 and operational debugging of hosted control plane clusters on GCP.
 
-Configuration priority: CLI flags > environment variables > config file (~/.gcphcpctl/config.yaml).`,
+Configuration priority: CLI flags > environment variables > config file (~/.osd/config.yaml).`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -56,14 +56,14 @@ Configuration priority: CLI flags > environment variables > config file (~/.gcph
 	}
 
 	flags := root.PersistentFlags()
-	flags.StringVar(&cfg.Project, "project", "", "GCP project ID (env: GCPHCPCTL_PROJECT)")
-	flags.StringVar(&cfg.Region, "region", "", "GCP region (env: GCPHCPCTL_REGION)")
-	flags.StringVar(&cfg.Environment, "environment", "", "Environment for endpoint discovery; hidden from help (env: GCPHCPCTL_ENVIRONMENT)")
+	flags.StringVar(&cfg.Project, "project", "", "GCP project ID (env: OSD_PROJECT)")
+	flags.StringVar(&cfg.Region, "region", "", "GCP region (env: OSD_REGION)")
+	flags.StringVar(&cfg.Environment, "environment", "", "Environment for endpoint discovery; hidden from help (env: OSD_ENVIRONMENT)")
 	flags.StringVarP(&cfg.Output, "output", "o", "text", "Output format: text, json, yaml")
-	flags.IntVarP(&cfg.Verbosity, "v", "v", 0, "HTTP tracing to stderr (0-5: no HTTP tracing; 6: metadata; 7: request headers; 8: bodies and response headers; 9: curl/timing; 10: untruncated supported bodies; env: GCPHCPCTL_VERBOSITY)")
-	flags.StringVar(&configPath, "config", "", "Config file path (default: ~/.gcphcpctl/config.yaml)")
-	flags.StringVar(&cfg.APIEndpoint, "api-endpoint", "", "Explicit platform API endpoint; overrides discovery (env: GCPHCPCTL_API_ENDPOINT)")
-	flags.StringVar(&cfg.OIDCEndpoint, "oidc-endpoint", "", "Explicit OIDC issuer base URL; overrides discovery (env: GCPHCPCTL_OIDC_ENDPOINT)")
+	flags.IntVarP(&cfg.Verbosity, "v", "v", 0, "HTTP tracing to stderr (0-5: no HTTP tracing; 6: metadata; 7: request headers; 8: bodies and response headers; 9: curl/timing; 10: untruncated supported bodies; env: OSD_VERBOSITY)")
+	flags.StringVar(&configPath, "config", "", "Config file path (default: ~/.osd/config.yaml)")
+	flags.StringVar(&cfg.APIEndpoint, "api-endpoint", "", "Explicit platform API endpoint; overrides discovery (env: OSD_API_ENDPOINT)")
+	flags.StringVar(&cfg.OIDCEndpoint, "oidc-endpoint", "", "Explicit OIDC issuer base URL; overrides discovery (env: OSD_OIDC_ENDPOINT)")
 
 	// Keep environment and endpoint overrides available for internal and CI use
 	// without advertising them: pflag omits hidden flags from help, and Cobra
@@ -121,7 +121,9 @@ func loadConfig(cmd *cobra.Command, configPath string, cfg *config.Config) error
 	}
 	environment, err := config.FromEnvironment(func(name string) string {
 		// An explicit flag wins even if the lower-priority environment is invalid.
-		if name == "GCPHCPCTL_VERBOSITY" && cmd.Flags().Changed("v") {
+		// Suppress both the OSD_ and legacy GCPHCPCTL_ verbosity names so the
+		// flag also overrides the old variable.
+		if cmd.Flags().Changed("v") && (name == "OSD_VERBOSITY" || name == "GCPHCPCTL_VERBOSITY") {
 			return ""
 		}
 		return os.Getenv(name)

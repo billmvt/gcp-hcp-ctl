@@ -27,7 +27,7 @@ func TestVerbosityHelp(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"-v, --v int", "0-5: no HTTP tracing", "6: metadata", "7: request headers", "8: bodies", "9: curl/timing", "10: untruncated supported bodies", "stderr", "GCPHCPCTL_VERBOSITY"} {
+	for _, want := range []string{"-v, --v int", "0-5: no HTTP tracing", "6: metadata", "7: request headers", "8: bodies", "9: curl/timing", "10: untruncated supported bodies", "stderr", "OSD_VERBOSITY"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help missing %q:\n%s", want, out.String())
 		}
@@ -42,11 +42,12 @@ func TestVerbosityHelp(t *testing.T) {
 
 func TestVerbosityConfiguration(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		file string
-		env  string
-		args []string
-		want int
+		name      string
+		file      string
+		env       string
+		legacyEnv bool
+		args      []string
+		want      int
 	}{
 		{name: "default"},
 		{name: "file six", file: "verbosity: 6\n", want: 6},
@@ -59,15 +60,24 @@ func TestVerbosityConfiguration(t *testing.T) {
 		{name: "flag zero overrides invalid env", env: "secret-not-an-integer", args: []string{"--v=0"}},
 		{name: "flag six overrides invalid env", env: "secret-not-an-integer", args: []string{"--v=6"}, want: 6},
 		{name: "flag overrides negative env", env: "-1", args: []string{"--v=6"}, want: 6},
+		{name: "legacy env name", legacyEnv: true, env: "6", want: 6},
+		{name: "flag overrides legacy env", legacyEnv: true, env: "0", args: []string{"--v=6"}, want: 6},
+		{name: "flag zero overrides legacy env", legacyEnv: true, env: "6", args: []string{"--v=0"}},
+		{name: "flag overrides invalid legacy env", legacyEnv: true, env: "secret-not-an-integer", args: []string{"--v=0"}},
 		{name: "short equals", args: []string{"-v=6"}, want: 6},
 		{name: "short attached", args: []string{"-v6"}, want: 6},
 		{name: "short separate", args: []string{"-v", "6"}, want: 6},
 		{name: "long separate", args: []string{"--v", "6"}, want: 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GCPHCPCTL_PROJECT", "")
-			t.Setenv("GCPHCPCTL_REGION", "")
-			t.Setenv("GCPHCPCTL_VERBOSITY", tc.env)
+			for _, name := range []string{"OSD_PROJECT", "OSD_REGION", "GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION", "OSD_VERBOSITY", "GCPHCPCTL_VERBOSITY"} {
+				t.Setenv(name, "")
+			}
+			if tc.legacyEnv {
+				t.Setenv("GCPHCPCTL_VERBOSITY", tc.env)
+			} else {
+				t.Setenv("OSD_VERBOSITY", tc.env)
+			}
 			path := filepath.Join(t.TempDir(), "config.yaml")
 			if err := os.WriteFile(path, []byte("project: file-project\nregion: file-region\noutput: json\n"+tc.file), 0600); err != nil {
 				t.Fatal(err)
@@ -109,7 +119,8 @@ func TestVerbosityConfiguration(t *testing.T) {
 }
 
 func TestVerbosityInvalidEnvironment(t *testing.T) {
-	t.Setenv("GCPHCPCTL_VERBOSITY", "secret-not-an-integer")
+	t.Setenv("GCPHCPCTL_VERBOSITY", "")
+	t.Setenv("OSD_VERBOSITY", "secret-not-an-integer")
 	root := newRootCmd()
 	root.AddCommand(&cobra.Command{Use: "probe", Run: func(*cobra.Command, []string) {
 		t.Error("command ran with invalid verbosity value")
@@ -119,7 +130,7 @@ func TestVerbosityInvalidEnvironment(t *testing.T) {
 	root.SetOut(&out)
 	root.SetErr(&stderr)
 	err := root.Execute()
-	if err == nil || err.Error() != "GCPHCPCTL_VERBOSITY must be a nonnegative integer" {
+	if err == nil || err.Error() != "OSD_VERBOSITY must be a nonnegative integer" {
 		t.Fatalf("expected actionable integer error, got %v", err)
 	}
 	if strings.Contains(err.Error()+out.String()+stderr.String(), "secret-not-an-integer") {
@@ -157,10 +168,10 @@ func TestVerbosityRejectsInvalidInputBeforeHTTP(t *testing.T) {
 		{name: "removed verbose flag", args: []string{"--verbose"}, want: "unknown flag"},
 		{name: "removed verbose equals", args: []string{"--verbose=false"}, want: "unknown flag"},
 		{name: "no verbosity alias", args: []string{"--verbosity=6"}, want: "unknown flag"},
-		{name: "negative environment", env: "-1", want: "GCPHCPCTL_VERBOSITY must be a nonnegative integer"},
-		{name: "boolean environment", env: "true", want: "GCPHCPCTL_VERBOSITY must be a nonnegative integer"},
-		{name: "fraction environment", env: "6.5", want: "GCPHCPCTL_VERBOSITY must be a nonnegative integer"},
-		{name: "overflow environment", env: "999999999999999999999999999999", want: "GCPHCPCTL_VERBOSITY must be a nonnegative integer"},
+		{name: "negative environment", env: "-1", want: "OSD_VERBOSITY must be a nonnegative integer"},
+		{name: "boolean environment", env: "true", want: "OSD_VERBOSITY must be a nonnegative integer"},
+		{name: "fraction environment", env: "6.5", want: "OSD_VERBOSITY must be a nonnegative integer"},
+		{name: "overflow environment", env: "999999999999999999999999999999", want: "OSD_VERBOSITY must be a nonnegative integer"},
 		{name: "negative file", file: "verbosity: -1\n", want: "nonnegative integer"},
 		{name: "negative file with flag override", file: "verbosity: -1\n", args: []string{"--v=6"}, want: "nonnegative integer"},
 		{name: "fraction file", file: "verbosity: 6.5\n", want: "nonnegative integer"},
@@ -168,7 +179,8 @@ func TestVerbosityRejectsInvalidInputBeforeHTTP(t *testing.T) {
 		{name: "overflow file", file: "verbosity: 999999999999999999999999999999\n", want: "parsing config"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GCPHCPCTL_VERBOSITY", tc.env)
+			t.Setenv("GCPHCPCTL_VERBOSITY", "")
+			t.Setenv("OSD_VERBOSITY", tc.env)
 			path := filepath.Join(t.TempDir(), "config.yaml")
 			if err := os.WriteFile(path, []byte(tc.file), 0600); err != nil {
 				t.Fatal(err)
@@ -250,7 +262,8 @@ func TestVerbosityHTTPInvocationIsolation(t *testing.T) {
 		{name: "environment zero overrides file", env: "0", file: "verbosity: 6\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GCPHCPCTL_VERBOSITY", tc.env)
+			t.Setenv("GCPHCPCTL_VERBOSITY", "")
+			t.Setenv("OSD_VERBOSITY", tc.env)
 			var out, stderr bytes.Buffer
 			root := newRootCmd()
 			root.SetContext(ctx)
@@ -332,6 +345,52 @@ func TestVerbosityHTTPInvocationIsolation(t *testing.T) {
 	}
 }
 
+// TestFlagDefaultsHonorLegacyEnvNames guards the OSD_* -> GCPHCPCTL_* fallback
+// behind the --project/--region flag defaults of the standalone ops binary.
+func TestFlagDefaultsHonorLegacyEnvNames(t *testing.T) {
+	// Clear the new names so inherited shell values cannot outrank the legacy
+	// variables under test.
+	t.Setenv("OSD_PROJECT", "")
+	t.Setenv("OSD_REGION", "")
+	t.Setenv("GCPHCPCTL_PROJECT", "legacy-project")
+	t.Setenv("GCPHCPCTL_REGION", "legacy-region")
+	root := newRootCmd()
+	root.AddCommand(&cobra.Command{Use: "probe", Run: func(cmd *cobra.Command, _ []string) {
+		for name, want := range map[string]string{"project": "legacy-project", "region": "legacy-region"} {
+			got, err := cmd.Flags().GetString(name)
+			if err != nil || got != want {
+				t.Errorf("%s = %q, %v; want %q", name, got, err, want)
+			}
+		}
+	}})
+	root.SetArgs([]string{"probe", "--config", filepath.Join(t.TempDir(), "missing.yaml")})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestFlagDefaultsPreferNewEnvNames guards that OSD_* wins over the legacy
+// GCPHCPCTL_* names for the --project/--region flag defaults.
+func TestFlagDefaultsPreferNewEnvNames(t *testing.T) {
+	t.Setenv("OSD_PROJECT", "new-project")
+	t.Setenv("OSD_REGION", "new-region")
+	t.Setenv("GCPHCPCTL_PROJECT", "legacy-project")
+	t.Setenv("GCPHCPCTL_REGION", "legacy-region")
+	root := newRootCmd()
+	root.AddCommand(&cobra.Command{Use: "probe", Run: func(cmd *cobra.Command, _ []string) {
+		for name, want := range map[string]string{"project": "new-project", "region": "new-region"} {
+			got, err := cmd.Flags().GetString(name)
+			if err != nil || got != want {
+				t.Errorf("%s = %q, %v; want %q", name, got, err, want)
+			}
+		}
+	}})
+	root.SetArgs([]string{"probe", "--config", filepath.Join(t.TempDir(), "missing.yaml")})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func assertProgressiveTrace(t *testing.T, trace string, level int) {
 	t.Helper()
 	if level < 6 {
@@ -358,9 +417,12 @@ func assertProgressiveTrace(t *testing.T, trace string, level int) {
 }
 
 func TestFreshInvocationPreservesOtherFlagPrecedence(t *testing.T) {
-	t.Setenv("GCPHCPCTL_PROJECT", "env-project")
-	t.Setenv("GCPHCPCTL_REGION", "env-region")
+	t.Setenv("GCPHCPCTL_PROJECT", "")
+	t.Setenv("GCPHCPCTL_REGION", "")
 	t.Setenv("GCPHCPCTL_VERBOSITY", "")
+	t.Setenv("OSD_PROJECT", "env-project")
+	t.Setenv("OSD_REGION", "env-region")
+	t.Setenv("OSD_VERBOSITY", "")
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte("project: file-project\nregion: file-region\noutput: json\n"), 0600); err != nil {
 		t.Fatal(err)

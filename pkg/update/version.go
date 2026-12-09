@@ -1,4 +1,4 @@
-// Package update implements gcphcpctl self-update from GitHub release assets
+// Package update implements osd self-update from GitHub release assets
 // and the cached outdated-version check that warns when a newer release
 // exists.
 package update

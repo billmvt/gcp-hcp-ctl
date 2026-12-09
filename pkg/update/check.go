@@ -73,7 +73,8 @@ func WithNow(now func() time.Time) CheckerOption {
 }
 
 // NewChecker returns a Checker for the given current version with production
-// defaults: the state is cached under ~/.gcphcpctl and refreshed at most once
+// defaults: the state is cached under the CLI's config directory (~/.osd,
+// falling back to a legacy ~/.gcphcpctl) and refreshed at most once
 // per 24 hours.
 func NewChecker(currentVersion string, opts ...CheckerOption) *Checker {
 	checker := &Checker{
@@ -151,7 +152,7 @@ func (c *Checker) warn(w io.Writer, latest string) {
 	if current.Compare(latestVersion) >= 0 {
 		return
 	}
-	fmt.Fprintf(w, "warning: gcphcpctl %s is outdated (latest: %s). Run 'gcphcpctl update' to upgrade.\n", c.currentVersion, latest)
+	fmt.Fprintf(w, "warning: osd %s is outdated (latest: %s). Run 'osd update' to upgrade.\n", c.currentVersion, latest)
 }
 
 func readCheckState(path string) (checkState, error) {

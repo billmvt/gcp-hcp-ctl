@@ -23,13 +23,13 @@ RUN set -eux; \
     for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
       os=$(echo "$platform" | cut -d/ -f1); \
       arch=$(echo "$platform" | cut -d/ -f2); \
-      out="bin/gcphcpctl_${os}_${arch}"; \
-      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=false -ldflags "$LDFLAGS" -o "$out" ./cmd/gcphcpctl; \
-      cp "$out" bin/gcphcpctl; \
-      tar --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - -C bin gcphcpctl | gzip -n > "releases/gcphcpctl_${os}_${arch}.tar.gz"; \
-      rm bin/gcphcpctl; \
+      out="bin/osd_${os}_${arch}"; \
+      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=false -ldflags "$LDFLAGS" -o "$out" ./cmd/osd; \
+      cp "$out" bin/osd; \
+      tar --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - -C bin osd | gzip -n > "releases/osd_${os}_${arch}.tar.gz"; \
+      rm bin/osd; \
     done; \
-    ( cd releases && sha256sum *.tar.gz > "gcphcpctl_${SAFE_VERSION}_SHA256SUMS" )
+    ( cd releases && sha256sum *.tar.gz > "osd_${SAFE_VERSION}_SHA256SUMS" )
 
 FROM registry.access.redhat.com/ubi9/ubi-minimal:latest
 

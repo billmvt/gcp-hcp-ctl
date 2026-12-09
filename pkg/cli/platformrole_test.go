@@ -21,11 +21,9 @@ func TestPlatformRoleRootConfiguration(t *testing.T) {
 		for _, project := range []string{"project-a", "project-b"} {
 			for _, verb := range []string{"list", "get"} {
 				t.Run(source+project+verb, func(t *testing.T) {
-					t.Setenv("GCPHCPCTL_PROJECT", "")
-					t.Setenv("GCPHCPCTL_API_ENDPOINT", "")
-					t.Setenv("GCPHCPCTL_REGION", "")
-					t.Setenv("GCPHCPCTL_ENVIRONMENT", "")
-					t.Setenv("GCPHCPCTL_OUTPUT", "")
+					for _, name := range []string{"OSD_PROJECT", "OSD_API_ENDPOINT", "OSD_REGION", "OSD_ENVIRONMENT", "OSD_VERBOSITY", "GCPHCPCTL_PROJECT", "GCPHCPCTL_API_ENDPOINT", "GCPHCPCTL_REGION", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_VERBOSITY"} {
+						t.Setenv(name, "")
+					}
 					calls := 0
 					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 						calls++
@@ -53,8 +51,8 @@ func TestPlatformRoleRootConfiguration(t *testing.T) {
 						t.Fatal(err)
 					}
 					if source == "environment" {
-						t.Setenv("GCPHCPCTL_PROJECT", project)
-						t.Setenv("GCPHCPCTL_API_ENDPOINT", server.URL)
+						t.Setenv("OSD_PROJECT", project)
+						t.Setenv("OSD_API_ENDPOINT", server.URL)
 					}
 					root := newRootCmd()
 					c, err := platformapi.NewClientForTest(server.URL, project)

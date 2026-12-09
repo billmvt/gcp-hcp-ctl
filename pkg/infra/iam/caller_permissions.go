@@ -147,7 +147,7 @@ func (c *CallerPermissionCheck) Remediation(projectID string) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n  Grant the missing roles to the account that runs gcphcpctl:\n\n")
+	b.WriteString("\n  Grant the missing roles to the account that runs osd:\n\n")
 	for _, role := range roles {
 		fmt.Fprintf(&b, "    gcloud projects add-iam-policy-binding %s \\\n      --member=MEMBER --role=%s\n\n", projectID, role)
 	}

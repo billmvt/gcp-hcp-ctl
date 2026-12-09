@@ -476,7 +476,7 @@ func TestHeadersPayloadAllowlistAndDeterminism(t *testing.T) {
 		"accept":              {"text/plain"},
 		"Content-Type":        {"application/json"},
 		"Content-Length":      {"123"},
-		"User-Agent":          {"gcphcpctl/1.0"},
+		"User-Agent":          {"osd/1.0"},
 		"Date":                {"Mon, 02 Jan 2006 15:04:05 GMT"},
 		"Etag":                {`"resource-version"`},
 		"Last-Modified":       {"Mon, 02 Jan 2006 15:04:05 GMT"},

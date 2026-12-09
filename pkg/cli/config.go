@@ -15,7 +15,7 @@ func newConfigCmd(effective *config.Config, configPath *string) *cobra.Command {
 		Long: `Show the effective CLI configuration after merging config file,
 environment variables, and CLI flags.
 
-Config file location: ~/.gcphcpctl/config.yaml`,
+Config file location: ~/.osd/config.yaml`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfgPath := *configPath
 			if cfgPath == "" {
@@ -23,7 +23,7 @@ Config file location: ~/.gcphcpctl/config.yaml`,
 			}
 
 			// Print the effective config as YAML, keyed the same way as config.yaml
-			// (and the GCPHCPCTL_* vars). Marshaling the struct keeps this in step
+			// (and the OSD_* vars). Marshaling the struct keeps this in step
 			// with Config automatically; omitempty hides unset fields.
 			out, err := yaml.Marshal(effective)
 			if err != nil {

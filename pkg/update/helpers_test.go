@@ -134,7 +134,7 @@ func sha256Hex(data []byte) string {
 func fakeExecutable(t *testing.T, content string) string {
 	t.Helper()
 	orig := osExecutable
-	exe := filepath.Join(t.TempDir(), "gcphcpctl")
+	exe := filepath.Join(t.TempDir(), "osd")
 	if err := os.WriteFile(exe, []byte(content), 0o755); err != nil {
 		t.Fatal(err)
 	}

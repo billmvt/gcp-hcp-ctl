@@ -63,7 +63,7 @@ func setVersion(t *testing.T, value string) {
 // clearing so tests can set their own values.
 func runRoot(t *testing.T, env map[string]string, args ...string) (string, string, error) {
 	t.Helper()
-	for _, name := range []string{"GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_UPDATE_CHECK"} {
+	for _, name := range []string{"OSD_PROJECT", "OSD_REGION", "OSD_ENVIRONMENT", "OSD_UPDATE_CHECK", "GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION", "GCPHCPCTL_ENVIRONMENT", "GCPHCPCTL_UPDATE_CHECK"} {
 		t.Setenv(name, "")
 	}
 	for name, value := range env {
@@ -86,10 +86,10 @@ func TestUpdateWarningPrintedWhenOutdated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if !strings.Contains(stderr, "warning: gcphcpctl v0.1.0 is outdated (latest: v9.9.9)") {
+	if !strings.Contains(stderr, "warning: osd v0.1.0 is outdated (latest: v9.9.9)") {
 		t.Errorf("stderr missing the outdated warning:\n%s", stderr)
 	}
-	if !strings.Contains(stderr, "gcphcpctl update") {
+	if !strings.Contains(stderr, "osd update") {
 		t.Errorf("warning does not suggest the update command:\n%s", stderr)
 	}
 	if *requests != 1 {
@@ -156,7 +156,8 @@ func TestUpdateWarningSkipConditions(t *testing.T) {
 	}{
 		{name: "json output", args: []string{"--output", "json"}},
 		{name: "yaml output", args: []string{"--output", "yaml"}},
-		{name: "environment disables the check", env: map[string]string{"GCPHCPCTL_UPDATE_CHECK": "false"}},
+		{name: "environment disables the check", env: map[string]string{"OSD_UPDATE_CHECK": "false"}},
+		{name: "legacy environment name disables the check", env: map[string]string{"GCPHCPCTL_UPDATE_CHECK": "false"}},
 		{name: "config file disables the check", file: "update_check: false\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -226,7 +227,7 @@ func TestUpdateWarningSkippedForHelpCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if strings.Contains(stderr, "warning: gcphcpctl") {
+	if strings.Contains(stderr, "warning: osd") {
 		t.Errorf("warning not skipped for the help command:\n%s", stderr)
 	}
 	if *requests != 0 {
@@ -237,7 +238,7 @@ func TestUpdateWarningSkippedForHelpCommand(t *testing.T) {
 func TestUpdateWarningInvalidEnvValue(t *testing.T) {
 	injectUpdateChecker(t, "v9.9.9")
 	setVersion(t, "v0.1.0")
-	t.Setenv("GCPHCPCTL_UPDATE_CHECK", "not-a-boolean")
+	t.Setenv("OSD_UPDATE_CHECK", "not-a-boolean")
 
 	var out, stderr bytes.Buffer
 	root := newRootCmd()
@@ -245,7 +246,7 @@ func TestUpdateWarningInvalidEnvValue(t *testing.T) {
 	root.SetErr(&stderr)
 	root.SetArgs([]string{"config", "--config", filepath.Join(t.TempDir(), "missing.yaml")})
 	err := root.Execute()
-	if err == nil || err.Error() != "GCPHCPCTL_UPDATE_CHECK must be a boolean" {
+	if err == nil || err.Error() != "OSD_UPDATE_CHECK must be a boolean" {
 		t.Fatalf("error = %v, want an invalid boolean error", err)
 	}
 }
@@ -260,7 +261,7 @@ func TestUpdateCommandRegistered(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	for _, want := range []string{"Update gcphcpctl to the latest GitHub release", "--check", "--yes", "--force", "SHA256SUMS"} {
+	for _, want := range []string{"Update osd to the latest GitHub release", "--check", "--yes", "--force", "SHA256SUMS"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("update help missing %q:\n%s", want, out.String())
 		}

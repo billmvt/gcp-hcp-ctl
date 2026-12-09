@@ -31,16 +31,16 @@ project and region. Use --service-name to override the default service name.
 
 Examples:
   # Diagnose a crashlooping pod
-  gcphcpctl ops diagnose "why is pod etcd-0 crashlooping in namespace clusters-foo"
+  osd ops diagnose "why is pod etcd-0 crashlooping in namespace clusters-foo"
 
   # Investigate a node issue
-  gcphcpctl ops diagnose "node gke-abc123 is NotReady, what's wrong?"
+  osd ops diagnose "node gke-abc123 is NotReady, what's wrong?"
 
   # Get JSON output for scripting
-  gcphcpctl ops diagnose "check health of namespace hypershift" -o json
+  osd ops diagnose "check health of namespace hypershift" -o json
 
   # Use a custom service name
-  gcphcpctl ops diagnose "why are pods failing" --service-name my-diagnose-agent`,
+  osd ops diagnose "why are pods failing" --service-name my-diagnose-agent`,
 
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

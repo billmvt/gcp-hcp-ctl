@@ -901,7 +901,7 @@ Exit codes: 0 in sync, 1 drift found, 2 error.`,
 			opts.ClusterName = args[0]
 			opts.ProjectID, _ = cmd.Flags().GetString("project")
 			if opts.ProjectID == "" {
-				return usageError(fmt.Errorf("--project is required (or set GCPHCPCTL_PROJECT)"))
+				return usageError(fmt.Errorf("--project is required (or set OSD_PROJECT)"))
 			}
 			return nil
 		},
@@ -955,7 +955,7 @@ func verificationResult(verification *Verification) error {
 	if verification.InSync {
 		return nil
 	}
-	return &exit.Error{Code: 1, Err: fmt.Errorf("verification found %d drift finding(s); missing resources can be converged by re-running 'gcphcpctl iam create %s --version <release>' — diverged resources need manual remediation", verification.DriftCount(), verification.InfraID)}
+	return &exit.Error{Code: 1, Err: fmt.Errorf("verification found %d drift finding(s); missing resources can be converged by re-running 'osd iam create %s --version <release>' — diverged resources need manual remediation", verification.DriftCount(), verification.InfraID)}
 }
 
 // ReportVerification renders the verification to stdout: the report in text

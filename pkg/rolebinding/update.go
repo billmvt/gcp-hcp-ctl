@@ -79,10 +79,10 @@ permission-set replacement, this is a partial update.`,
 }
 
 const updateExamples = `  # Preserve conditions.
-  gcphcpctl rolebinding update regional-viewer --subject bob@example.com
+  osd rolebinding update regional-viewer --subject bob@example.com
 
   # Replace the complete list.
-  gcphcpctl rolebinding update regional-viewer --condition 'region NotIn ["us-central1"]'
+  osd rolebinding update regional-viewer --condition 'region NotIn ["us-central1"]'
 
   # Clear restrictions, broadening this grant.
-  gcphcpctl rolebinding update regional-viewer --clear-conditions`
+  osd rolebinding update regional-viewer --clear-conditions`

@@ -25,16 +25,16 @@ With a workflow name, lists recent execution history for that workflow.
 
 Examples:
   # List all deployed workflows
-  gcphcpctl ops wf list
+  osd ops wf list
 
   # List recent executions for the 'get' workflow
-  gcphcpctl ops wf list get
+  osd ops wf list get
 
   # List last 5 executions
-  gcphcpctl ops wf list get --limit 5
+  osd ops wf list get --limit 5
 
   # JSON output
-  gcphcpctl ops wf list get -o json`,
+  osd ops wf list get -o json`,
 
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

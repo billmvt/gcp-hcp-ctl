@@ -31,13 +31,13 @@ Use --async to start the workflow and return immediately.
 
 Examples:
   # Run and wait for result
-  gcphcpctl ops wf run get --data '{"resource_type": "pods", "namespace": "hypershift"}'
+  osd ops wf run get --data '{"resource_type": "pods", "namespace": "hypershift"}'
 
   # Run asynchronously (returns immediately)
-  gcphcpctl ops wf run describe --data '{"resource_type": "pods", "name": "etcd-0", "namespace": "hypershift"}' --async
+  osd ops wf run describe --data '{"resource_type": "pods", "name": "etcd-0", "namespace": "hypershift"}' --async
 
   # Run with a timeout
-  gcphcpctl ops wf run get --data '{"resource_type": "nodes"}' --timeout 60s`,
+  osd ops wf run get --data '{"resource_type": "nodes"}' --timeout 60s`,
 
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -93,7 +93,7 @@ Examples:
 
 			if async {
 				fmt.Fprintf(os.Stderr, "Workflow started. Check status with:\n")
-				fmt.Fprintf(os.Stderr, "  gcphcpctl ops wf status %s %s\n", workflowName, execID)
+				fmt.Fprintf(os.Stderr, "  osd ops wf status %s %s\n", workflowName, execID)
 				return nil
 			}
 
@@ -101,7 +101,7 @@ Examples:
 
 			result, err := client.WaitForCompletion(ctx, execName)
 			if err != nil {
-				return fmt.Errorf("waiting for workflow: %w\n\nCheck status with: gcphcpctl ops wf status %s %s", err, workflowName, execID)
+				return fmt.Errorf("waiting for workflow: %w\n\nCheck status with: osd ops wf status %s %s", err, workflowName, execID)
 			}
 
 			fmt.Fprintf(os.Stderr, "State: %s  Duration: %s\n", result.State, result.Duration.Round(time.Millisecond))

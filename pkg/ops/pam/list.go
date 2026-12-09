@@ -34,22 +34,22 @@ grants pending your approval (for approvers).
 
 Examples:
   # List active and pending grants (default)
-  gcphcpctl ops pam list
+  osd ops pam list
 
   # Include all historical grants
-  gcphcpctl ops pam list --state all
+  osd ops pam list --state all
 
   # List only active grants
-  gcphcpctl ops pam list --state active
+  osd ops pam list --state active
 
   # List only your grants
-  gcphcpctl ops pam list --mine
+  osd ops pam list --mine
 
   # List grants pending your approval
-  gcphcpctl ops pam list --approvals
+  osd ops pam list --approvals
 
   # List grants for a specific entitlement
-  gcphcpctl ops pam list --entitlement wf-invoker`,
+  osd ops pam list --entitlement wf-invoker`,
 
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

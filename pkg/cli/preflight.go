@@ -82,10 +82,10 @@ use the pinned catalog contract and need Platform API read access; the cluster
 does not need to exist. Neither configuration file is changed. Pass
 --enable-ingress when the later cluster create will also enable ingress.
 
-  gcphcpctl preflight --project PROJECT_ID
-  gcphcpctl preflight --project PROJECT_ID --region us-central1 \
+  osd preflight --project PROJECT_ID
+  osd preflight --project PROJECT_ID --region us-central1 \
     --iam-config-file iam.json --network-config-file network.json
-  gcphcpctl preflight --project PROJECT_ID --check-iam-create  # also verify caller can run 'iam create'
+  osd preflight --project PROJECT_ID --check-iam-create  # also verify caller can run 'iam create'
 
 This also reports Compute quota headroom and IAM/DNS usage. Pass --region to
 include regional CPU, disk and address quotas. Low headroom produces warnings.
@@ -105,13 +105,13 @@ NAT or firewall reachability, and does not reserve capacity.`,
 			var err error
 			switch {
 			case strings.TrimSpace(effective.Project) == "":
-				err = fmt.Errorf("project is required (set --project, GCPHCPCTL_PROJECT, or project in config)")
+				err = fmt.Errorf("project is required (set --project, OSD_PROJECT, or project in config)")
 			case (opts.iamConfigFile == "") != (opts.networkConfigFile == ""):
 				err = fmt.Errorf("pass both --iam-config-file and --network-config-file to check existing infrastructure")
 			case opts.enableIngress && opts.iamConfigFile == "":
 				err = fmt.Errorf("--enable-ingress requires --iam-config-file and --network-config-file")
 			case opts.iamConfigFile != "" && effective.Region == "":
-				err = fmt.Errorf("region is required when checking infrastructure (set --region, GCPHCPCTL_REGION, or region in config)")
+				err = fmt.Errorf("region is required when checking infrastructure (set --region, OSD_REGION, or region in config)")
 			}
 			if err != nil {
 				return &exit.Error{Code: 2, Err: err}

@@ -15,7 +15,7 @@ import (
 const (
 	// DefaultBaseURL is the GitHub REST API root.
 	DefaultBaseURL = "https://api.github.com"
-	// DefaultRepo is the repository whose releases publish gcphcpctl.
+	// DefaultRepo is the repository whose releases publish osd.
 	DefaultRepo = "openshift-online/gcp-hcp-ctl"
 )
 

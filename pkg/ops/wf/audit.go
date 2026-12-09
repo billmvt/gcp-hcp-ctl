@@ -28,16 +28,16 @@ With a workflow name, filters to that specific workflow.
 
 Examples:
   # Show recent audit entries for all workflows
-  gcphcpctl ops wf audit
+  osd ops wf audit
 
   # Show audit entries for the 'get' workflow
-  gcphcpctl ops wf audit get
+  osd ops wf audit get
 
   # JSON output
-  gcphcpctl ops wf audit get -o json
+  osd ops wf audit get -o json
 
   # Look back 30 days, show up to 50 entries
-  gcphcpctl ops wf audit --freshness 720h --limit 50`,
+  osd ops wf audit --freshness 720h --limit 50`,
 
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

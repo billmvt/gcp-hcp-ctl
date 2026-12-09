@@ -113,7 +113,7 @@ A receipt is written for non-dry-run creation once the contract is resolved and
 the plan is rendered (default: stdout; --output-file to keep it). Failures
 before that point — authentication, discovery, catalog resolution — exit
 without a receipt: the run has not yet decided anything about the project.
-Pass the receipt to 'gcphcpctl cluster create --iam-config-file'. Only a
+Pass the receipt to 'osd cluster create --iam-config-file'. Only a
 complete receipt may be wired into a cluster.`,
 		Args:         maximumNArgs(1),
 		SilenceUsage: true,

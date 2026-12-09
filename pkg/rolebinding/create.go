@@ -53,7 +53,7 @@ grant. Existing bindings are never overwritten.`, Example: createExamples, Args:
 	return cmd
 }
 
-const createExamples = `  gcphcpctl rolebinding create regional-viewer \
+const createExamples = `  osd rolebinding create regional-viewer \
     --subject alice@example.com --platform-role cluster-viewer \
     --condition 'region In ["us-east1", "europe-*"]' \
     --condition 'name In ["demo-*"]'`

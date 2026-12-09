@@ -10,19 +10,19 @@ func newCompletionCmd(rootCmd *cobra.Command) *cobra.Command {
 	return &cobra.Command{
 		Use:   "completion [bash|zsh|fish|powershell]",
 		Short: "Generate shell completion scripts",
-		Long: `Generate shell completion scripts for gcphcpctl.
+		Long: `Generate shell completion scripts for osd.
 
 To load completions:
 
 Bash:
-  $ source <(gcphcpctl completion bash)
+  $ source <(osd completion bash)
 
 Zsh:
   $ echo "autoload -U compinit; compinit" >> ~/.zshrc
-  $ gcphcpctl completion zsh > "${fpath[1]}/_gcphcpctl"
+  $ osd completion zsh > "${fpath[1]}/_osd"
 
 Fish:
-  $ gcphcpctl completion fish | source
+  $ osd completion fish | source
 `,
 		DisableFlagsInUseLine: true,
 		ValidArgs:             []string{"bash", "zsh", "fish", "powershell"},

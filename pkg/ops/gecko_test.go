@@ -412,6 +412,71 @@ func TestGeckoSharedPathSafetyAndUnchangedRequests(t *testing.T) {
 		}
 	}
 }
+
+// This guards structural routing safety and identity preservation, not API
+// acceptance of either Unicode spelling. Without an API canonical-form rule,
+// composing a decomposed name could select a different stored deletion target.
+func TestGeckoPreservesDecomposedUnicodeIdentity(t *testing.T) {
+	const composed = "\u00e9-binding"
+	const decomposed = "e\u0301-binding"
+	const namespace = "e\u0301-customer"
+	for _, mode := range []string{"get", "list", "delete"} {
+		t.Run(mode, func(t *testing.T) {
+			data := geckoRead(decomposed, 0, false)
+			if mode == "list" {
+				data = geckoRead("", 0, false)
+				data["items"] = []interface{}{geckoObject(composed), geckoObject(decomposed)}
+				data["count"] = float64(2)
+			} else if mode == "delete" {
+				data = geckoAck("accepted")
+				data["name"] = decomposed
+			}
+			data["project_namespace"] = namespace
+			if mode == "get" {
+				data["resource"].(map[string]interface{})["metadata"].(map[string]interface{})["namespace"] = namespace
+			} else if mode == "list" {
+				for _, item := range data["items"].([]interface{}) {
+					item.(map[string]interface{})["metadata"].(map[string]interface{})["namespace"] = namespace
+				}
+			}
+			execution := testGeckoExecution
+			if mode != "delete" {
+				execution = strings.Replace(execution, "gecko-delete", "gecko-get", 1)
+			}
+			wf := &fakeGeckoWorkflow{execution: execution, result: &workflows.ExecutionResult{State: "SUCCEEDED", Result: data}}
+			cmd, out, _, _ := geckoHarness(mode == "delete", wf, &fakeGeckoGrants{active: []bool{true}})
+			args := []string{"rolebindings"}
+			if mode != "list" {
+				args = append(args, decomposed)
+			}
+			args = append(args, "--project-namespace", namespace, "-o", "json")
+			if err := runGecko(cmd, args...); err != nil {
+				t.Fatal(err)
+			}
+			if got := wf.request["project_namespace"]; got != namespace {
+				t.Fatalf("namespace rewritten: got %q, want original %q", got, namespace)
+			}
+			if mode != "list" {
+				if got := wf.request["name"]; got != decomposed {
+					t.Fatalf("name rewritten: got %q, want original %q (not composed %q)", got, decomposed, composed)
+				}
+			} else if _, present := wf.request["name"]; present {
+				t.Fatal("LIST must omit name")
+			}
+			var decoded map[string]interface{}
+			if err := json.Unmarshal(out.Bytes(), &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(decoded, data) {
+				t.Fatal("Unicode identities changed in output; composed and decomposed LIST names must remain distinct")
+			}
+			if wf.calls != 1 || wf.waits != 1 {
+				t.Fatal("unexpected workflow calls")
+			}
+		})
+	}
+}
+
 func TestGeckoMissingPAMAndVerificationErrorsEveryMode(t *testing.T) {
 	for _, format := range []string{"text", "json", "yaml"} {
 		for _, lookupError := range []bool{false, true} {

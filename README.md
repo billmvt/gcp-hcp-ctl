@@ -769,6 +769,100 @@ osd ops etcd member-list -n clusters-abc123
 osd ops etcd defrag -n clusters-abc123
 ```
 
+### Gecko resource operations (`ops gecko-get`, `ops gecko-delete`)
+
+Use these commands to list, inspect or delete supported Gecko resources through
+regional Cloud Workflows. They do not use the public Platform API or a direct
+local connection to the cluster.
+
+```text
+osd ops gecko-get <resource-type> [name] --project-namespace NAMESPACE
+osd ops gecko-delete <resource-type> <name> --project-namespace NAMESPACE
+```
+
+**Currently supported resource types:** `rolebindings`. Other resource types and
+aliases are rejected; the generic command shape does not enable arbitrary APIs.
+Both commands require the **infrastructure** `--project` and `--region` where the
+workflow is deployed. `--project-namespace` separately selects the logical
+customer namespace; it is not a native Kubernetes `-n` flag.
+
+```bash
+# List one bounded page in a logical namespace; no PAM lookup/request.
+osd ops gecko-get rolebindings --project INFRA_PROJECT --region REGION \
+  --project-namespace CUSTOMER_NAMESPACE -o json
+
+# Inspect one resource.
+osd ops gecko-get rolebindings BINDING --project INFRA_PROJECT --region REGION \
+  --project-namespace CUSTOMER_NAMESPACE -o yaml
+
+# Obtain PAM approval separately with osd ops pam request, then delete by name.
+osd ops gecko-delete rolebindings BINDING --project INFRA_PROJECT --region WRITE_REGION \
+  --project-namespace CUSTOMER_NAMESPACE
+```
+
+#### Read behavior and output
+
+Omit the name to LIST, or supply a nonempty name for GET. LIST returns at most
+20 items in one page. `count` is the number returned, not a total; a visible note
+indicates more results. Continuation tokens are neither exposed nor followed.
+There are no selectors, automatic pagination or all-namespace queries.
+
+RoleBinding reads include `apiVersion`, `kind`, metadata name/namespace and
+optional `creationTimestamp`, plus `spec.subject` and `spec.roleRef`
+(kind/name/apiGroup). Other metadata and conditions are excluded. JSON/YAML
+preserve this projection. Text displays a resource table, including AGE derived
+from `creationTimestamp`, and explicitly prints any truncation note. Older
+workflows without the timestamp remain supported and show unknown AGE. A
+provided timestamp must be a nonzero RFC3339 value.
+
+Reads use standing permissions without requesting elevation. They report
+observed regional state, not guaranteed global freshness or immediate
+authorization-cache convergence. A read denial does not trigger a PAM request.
+
+#### Deletion and PAM
+
+Deletion requires a pre-existing **active, precisely unexpired** caller-owned PAM
+grant. Omitted `--pam-entitlement` checks `gecko-workflows-invoker`, then
+`workflows-invoker` only after confirmed absence of usable Gecko access. Explicit
+selection (a short ID or same-project global entitlement name) disables fallback,
+even when selecting the default. Lookup/unverifiable-expiry errors stop the
+command. Missing access prints a separate `osd ops pam request` hint; the delete
+command never prompts, reads stdin, requests/renews a grant or waits for approval.
+Server IAM remains authoritative if access expires or is revoked after checking.
+
+Use the configured write/leader region for deletion. There is one execution and
+no preliminary read, object-deletion polling, automatic resubmission or
+cross-region fallback. `accepted`/`pending` acknowledge request acceptance, **not
+confirmed disappearance**; an absent target fails. Collection deletion, force
+and version-precondition flags are not supported.
+
+#### Validation, execution and deployment
+
+Names/namespaces must be nonempty valid UTF-8 path components: no dot segments,
+Unicode whitespace/control characters, slash/backslash, percent, question mark
+or hash. Input is sent unchanged; workflows encode each component. These checks
+provide structural safety, not a complete Gecko API syntax/length guarantee.
+No DNS or native reserved-prefix restriction is inferred.
+
+The default `--timeout 2m` bounds local verification/waiting, not workflow
+cancellation. After timeout or ambiguous failure, inspect the real execution
+reference on stderr before another explicit attempt. Do not infer non-deletion
+from a lost response.
+
+Successful text/JSON/YAML results go to stdout; execution references and sanitized
+human-readable errors/PAM hints go to stderr. Failures are nonzero in every mode;
+failures detected before formatting leave stdout empty. Writer failures may leave
+partial output, so always check exit status. The standalone `osd-ops` binary
+registers the same commands without the `ops` prefix.
+
+Matching regional workflows, invocation/execution-read IAM and executor RBAC must
+be deployed and authorized separately. CLI availability does not enable them or
+bypass server authorization. Successful smoke tests do not establish production
+readiness: retained-history exposure, logging overrides, retrieval limits,
+connector retry behavior and safe deployment/teardown still require appropriate
+acceptance evidence. Existing native ops and generic workflow/PAM behavior are
+unchanged.
+
 ### Workflow Management (`ops wf`)
 
 Direct Cloud Workflow management for arbitrary workflow execution.

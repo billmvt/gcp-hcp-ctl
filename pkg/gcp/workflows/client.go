@@ -101,14 +101,15 @@ func (c *Client) Close() error {
 
 // ExecutionResult holds the result of a workflow execution.
 type ExecutionResult struct {
-	Name      string                 `json:"name"`
-	State     string                 `json:"state"`
-	Result    map[string]interface{} `json:"result,omitempty"`
-	Error     string                 `json:"error,omitempty"`
-	Duration  time.Duration          `json:"duration,omitempty"`
-	StartTime time.Time              `json:"start_time"`
-	EndTime   time.Time              `json:"end_time,omitempty"`
-	Callbacks []CallbackInfo         `json:"callbacks,omitempty"`
+	Name         string                 `json:"name"`
+	State        string                 `json:"state"`
+	Result       map[string]interface{} `json:"result,omitempty"`
+	ErrorPayload string                 `json:"-" yaml:"-"` // Sanitized only by opt-in consumers; never print raw payload.
+	Error        string                 `json:"error,omitempty"`
+	Duration     time.Duration          `json:"duration,omitempty"`
+	StartTime    time.Time              `json:"start_time"`
+	EndTime      time.Time              `json:"end_time,omitempty"`
+	Callbacks    []CallbackInfo         `json:"callbacks,omitempty"`
 }
 
 // WorkflowInfo holds metadata about a workflow.
@@ -283,6 +284,7 @@ func (c *Client) GetExecution(ctx context.Context, executionName string) (*Execu
 	case "FAILED":
 		if exec.Error != nil {
 			result.Error = exec.Error.Context
+			result.ErrorPayload = exec.Error.Payload
 		}
 	}
 
@@ -327,6 +329,7 @@ func (c *Client) WaitForCompletion(ctx context.Context, executionName string) (*
 			case "FAILED":
 				if exec.Error != nil {
 					result.Error = exec.Error.Context
+					result.ErrorPayload = exec.Error.Payload
 				}
 			}
 

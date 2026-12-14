@@ -31,6 +31,9 @@ const stateEnabled = "ENABLED"
 //     firewall) and by node pool instance creation.
 //   - networkservices / networkmanagement: required by ingress and
 //     connectivity components.
+//   - serviceusage.googleapis.com: required to check service enablement.
+//   - servicedirectory.googleapis.com: required by private endpoint setup
+//     and IAM contract permission validation.
 //
 // IAM and Resource Manager availability is checked by the actual API calls.
 // Their Service Usage flags do not consistently reflect availability; explicit
@@ -41,6 +44,8 @@ var RequiredServices = []string{
 	"dns.googleapis.com",
 	"networkservices.googleapis.com",
 	"networkmanagement.googleapis.com",
+	"serviceusage.googleapis.com",
+	"servicedirectory.googleapis.com",
 }
 
 // CheckEnabled verifies that every service in RequiredServices is enabled

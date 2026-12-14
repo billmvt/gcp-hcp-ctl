@@ -13,7 +13,8 @@ import (
 func TestCheckReadiness(t *testing.T) {
 	for _, tc := range []struct {
 		name, state, wantErr     string
-		billing, disabledAPI     bool
+		disabledAPI              string
+		billing                  bool
 		projectCode, billingCode int
 	}{
 		{name: "active project with billing and required APIs", state: "ACTIVE", billing: true},
@@ -21,12 +22,14 @@ func TestCheckReadiness(t *testing.T) {
 		{name: "billing disabled", state: "ACTIVE", wantErr: "billing is not enabled"},
 		{name: "project status unreadable", state: "ACTIVE", billing: true, projectCode: 403},
 		{name: "billing unreadable", state: "ACTIVE", billing: true, billingCode: 403},
-		{name: "required API disabled", state: "ACTIVE", billing: true, disabledAPI: true, wantErr: "dns.googleapis.com"},
+		{name: "required API disabled", state: "ACTIVE", billing: true, disabledAPI: "dns.googleapis.com", wantErr: "dns.googleapis.com"},
+		{name: "Service Usage disabled", state: "ACTIVE", billing: true, disabledAPI: "serviceusage.googleapis.com", wantErr: "gcloud services enable serviceusage.googleapis.com --project test-project"},
+		{name: "Service Directory disabled", state: "ACTIVE", billing: true, disabledAPI: "servicedirectory.googleapis.com", wantErr: "gcloud services enable servicedirectory.googleapis.com --project test-project"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			states := allEnabledStates()
-			if tc.disabledAPI {
-				states["dns.googleapis.com"] = "DISABLED"
+			if tc.disabledAPI != "" {
+				states[tc.disabledAPI] = "DISABLED"
 			}
 			serviceHandler := serviceStateHandler(t, states)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

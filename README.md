@@ -860,9 +860,11 @@ to its old `GCPHCPCTL_*` equivalent when unset (the new name wins when both are
 set). Legacy directories are not searched automatically. Use `--config` to
 select an existing config explicitly, or copy it to `~/.osd/config.yaml`.
 
-`osd config` reports when the selected file does not exist and still displays
-the effective settings from flags, environment variables and defaults. It does
-not create the config file.
+`osd config` displays the current settings without changing or saving them.
+Command flags take priority over environment variables, which take priority over
+the optional configuration file. When that file exists, its path is shown above
+the settings. When it is missing, only the settings are shown. Use `--config` to
+read a different file. The command does not create or update config files.
 
 ### Endpoint discovery
 

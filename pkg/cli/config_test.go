@@ -47,13 +47,14 @@ func TestConfigCommandReportsFileStatus(t *testing.T) {
 			if err := root.Execute(); err != nil {
 				t.Fatal(err)
 			}
-			want := "config file: " + path
-			if !tc.exists {
-				want += " (not found; using flags, environment variables and defaults)"
-			}
-			want += "\n\n"
-			if !strings.HasPrefix(out.String(), want) {
-				t.Fatalf("output = %q, want header %q", out.String(), want)
+			want := ""
+			if tc.exists {
+				want = "config file: " + path + "\n\n"
+				if !strings.HasPrefix(out.String(), want) {
+					t.Fatalf("output = %q, want header %q", out.String(), want)
+				}
+			} else if strings.Contains(out.String(), "config file:") || strings.Contains(out.String(), "not found") {
+				t.Fatalf("missing config file should not produce a header: %q", out.String())
 			}
 			var effective config.Config
 			if err := yaml.Unmarshal([]byte(strings.TrimPrefix(out.String(), want)), &effective); err != nil {

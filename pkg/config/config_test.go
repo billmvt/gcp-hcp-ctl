@@ -231,11 +231,13 @@ func TestDefaultConfigDir(t *testing.T) {
 		name    string
 		osdDir  bool
 		oldDir  bool
+		oldFile bool
 		wantDir string
 	}{
 		{name: "new dir when neither exists", wantDir: ".osd"},
-		{name: "legacy dir when only it exists", oldDir: true, wantDir: ".gcphcpctl"},
-		{name: "new dir wins when both exist", osdDir: true, oldDir: true, wantDir: ".osd"},
+		{name: "legacy directory without config is ignored", oldDir: true, wantDir: ".osd"},
+		{name: "legacy config file is ignored", oldDir: true, oldFile: true, wantDir: ".osd"},
+		{name: "new dir when both exist", osdDir: true, oldDir: true, wantDir: ".osd"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -250,9 +252,22 @@ func TestDefaultConfigDir(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tc.oldFile {
+				path := filepath.Join(home, ".gcphcpctl", "config.yaml")
+				if err := os.WriteFile(path, []byte("project: legacy-project\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			got := DefaultConfigDir()
 			if want := filepath.Join(home, tc.wantDir); got != want {
 				t.Errorf("DefaultConfigDir() = %q, want %q", got, want)
+			}
+			cfg, err := Load("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Project != "" {
+				t.Errorf("default config loaded legacy project %q", cfg.Project)
 			}
 		})
 	}

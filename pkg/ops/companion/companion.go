@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ergochat/readline"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/cloudrun"
-	"github.com/ergochat/readline"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 )
@@ -70,7 +70,6 @@ Examples:
 			project, _ := cmd.Flags().GetString("project")
 			region, _ := cmd.Flags().GetString("region")
 
-
 			ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 			defer cancel()
 
@@ -86,8 +85,7 @@ Examples:
 }
 
 // historyFilePath returns the readline history file, resolved like the
-// session store: under the CLI's config directory (~/.osd, falling back to a
-// legacy ~/.gcphcpctl when only the old directory exists).
+// session store: under the CLI's config directory (~/.osd).
 func historyFilePath() string {
 	return filepath.Join(config.DefaultConfigDir(), "sre-companion", "readline_history")
 }

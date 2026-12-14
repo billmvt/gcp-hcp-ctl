@@ -8,8 +8,7 @@ import (
 
 // TestSessionPathsFollowConfigDir guards the config-dir resolution for the
 // sre-companion session store and readline history: both live under the CLI's
-// config directory (~/.osd), falling back to the legacy ~/.gcphcpctl when only
-// the old directory exists.
+// config directory (~/.osd), even when the legacy directory exists.
 func TestSessionPathsFollowConfigDir(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -18,7 +17,7 @@ func TestSessionPathsFollowConfigDir(t *testing.T) {
 		wantDir string
 	}{
 		{name: "new dir when neither exists", wantDir: ".osd"},
-		{name: "legacy dir when only it exists", oldDir: true, wantDir: ".gcphcpctl"},
+		{name: "legacy dir is ignored", oldDir: true, wantDir: ".osd"},
 		{name: "new dir wins when both exist", osdDir: true, oldDir: true, wantDir: ".osd"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

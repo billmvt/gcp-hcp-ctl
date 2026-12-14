@@ -32,9 +32,7 @@ type SessionLogger struct {
 const sessionMaxAge = 14 * 24 * time.Hour
 
 func sessionsBaseDir() string {
-	// Follow the CLI's config-dir resolution (~/.osd, falling back to a
-	// legacy ~/.gcphcpctl when only the old directory exists) so existing
-	// users keep their session history.
+	// Keep session data under the CLI's config directory (~/.osd).
 	return filepath.Join(config.DefaultConfigDir(), "sre-companion", "sessions")
 }
 

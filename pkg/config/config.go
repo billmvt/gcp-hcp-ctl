@@ -89,24 +89,14 @@ func (c *Config) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-// DefaultConfigDir returns the default config directory path: ~/.osd, or the
-// legacy ~/.gcphcpctl when ~/.osd does not exist but the old directory does.
-// The fallback keeps existing users' config file, update-check cache, and
-// companion sessions working without migration; new users get ~/.osd.
+// DefaultConfigDir returns ~/.osd for configuration, the update-check cache,
+// and companion sessions. Legacy directories do not affect this default.
 func DefaultConfigDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	dir := filepath.Join(home, ".osd")
-	if info, err := os.Stat(dir); err == nil && info.IsDir() {
-		return dir
-	}
-	legacy := filepath.Join(home, ".gcphcpctl")
-	if info, err := os.Stat(legacy); err == nil && info.IsDir() {
-		return legacy
-	}
-	return dir
+	return filepath.Join(home, ".osd")
 }
 
 // DefaultConfigPath returns the default config file path.

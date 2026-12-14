@@ -12,14 +12,8 @@ import (
 func newConfigCmd(effective *config.Config, configPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Show effective configuration",
-		Long: `Show the current CLI settings without changing or saving them.
-
-Command flags override environment variables. Environment variables override
-values in the optional configuration file. Otherwise, built-in defaults apply.
-
-The default configuration file is ~/.osd/config.yaml.
-Use --config to read a different file.`,
+		Short: "Display the CLI configuration",
+		Long:  "Display the CLI configuration from the config file, or use environment variables if the file is not found.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfgPath := *configPath
 			if cfgPath == "" {

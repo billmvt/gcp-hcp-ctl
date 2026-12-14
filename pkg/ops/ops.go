@@ -17,7 +17,12 @@ import (
 
 // ValidateRequiredFlags validates that required persistent flags are set.
 // Exported so that cmd/ops/main.go can call it from its own PersistentPreRunE.
+// Cobra's help and shell completion commands are exempt: they never reach
+// GCP and must work before a project and region are configured.
 func ValidateRequiredFlags(cmd *cobra.Command) error {
+	if isHelpOrCompletion(cmd) {
+		return nil
+	}
 	project, _ := cmd.Flags().GetString("project")
 	if project == "" {
 		return fmt.Errorf("--project is required (or set OSD_PROJECT)")
@@ -27,6 +32,19 @@ func ValidateRequiredFlags(cmd *cobra.Command) error {
 		return fmt.Errorf("--region is required (or set OSD_REGION)")
 	}
 	return nil
+}
+
+// isHelpOrCompletion matches the commands Cobra adds itself: help, the
+// hidden __complete requests a shell sends on every tab press, and the
+// per-shell subcommands of cobra's completion command. The bare completion
+// command has no Run and never reaches this hook; __completeNoDesc is an
+// alias of __complete, so Name() reports __complete for both.
+func isHelpOrCompletion(cmd *cobra.Command) bool {
+	switch cmd.Name() {
+	case "help", cobra.ShellCompRequestCmd:
+		return true
+	}
+	return cmd.HasParent() && cmd.Parent().Name() == "completion"
 }
 
 // NewOpsCmd creates the ops command tree. It can be registered as a subcommand

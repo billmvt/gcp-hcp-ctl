@@ -863,8 +863,9 @@ select an existing config explicitly, or copy it to `~/.osd/config.yaml`.
 `osd config` displays the current settings without changing or saving them.
 Command flags take priority over environment variables, which take priority over
 the optional configuration file. When that file exists, its path is shown above
-the settings. When it is missing, only the settings are shown. Use `--config` to
-read a different file. The command does not create or update config files.
+the settings. A missing default file is silent. Use `--config` to read a
+different file; if that file is missing, the command prints a warning to stderr
+and still displays the settings. The command does not create or update config files.
 
 ### Endpoint discovery
 

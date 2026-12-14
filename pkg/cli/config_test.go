@@ -13,18 +13,26 @@ import (
 
 func TestConfigCommandReportsFileStatus(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		exists bool
-		legacy bool
+		name        string
+		exists      bool
+		legacy      bool
+		defaultPath bool
 	}{
-		{name: "missing config uses effective settings"},
+		{name: "missing explicit config warns and uses effective settings"},
+		{name: "missing default config is silent", defaultPath: true},
+		{name: "existing default config is reported", exists: true, defaultPath: true},
 		{name: "existing config is reported", exists: true},
 		{name: "explicit legacy config is supported", exists: true, legacy: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			if tc.legacy {
+			if tc.defaultPath {
+				t.Setenv("HOME", dir)
+				dir = filepath.Join(dir, ".osd")
+			} else if tc.legacy {
 				dir = filepath.Join(dir, ".gcphcpctl")
+			}
+			if tc.exists {
 				if err := os.MkdirAll(dir, 0700); err != nil {
 					t.Fatal(err)
 				}
@@ -40,12 +48,24 @@ func TestConfigCommandReportsFileStatus(t *testing.T) {
 			}
 			t.Setenv("OSD_UPDATE_CHECK", "false")
 			t.Setenv("OSD_PROJECT", "env-project")
-			var out bytes.Buffer
+			var out, stderr bytes.Buffer
 			root := newRootCmd()
 			root.SetOut(&out)
-			root.SetArgs([]string{"config", "--config", path})
+			root.SetErr(&stderr)
+			args := []string{"config"}
+			if !tc.defaultPath {
+				args = append(args, "--config", path)
+			}
+			root.SetArgs(args)
 			if err := root.Execute(); err != nil {
 				t.Fatal(err)
+			}
+			wantWarning := ""
+			if !tc.exists && !tc.defaultPath {
+				wantWarning = "Warning: config file " + path + " does not exist.\n"
+			}
+			if stderr.String() != wantWarning {
+				t.Errorf("stderr = %q, want %q", stderr.String(), wantWarning)
 			}
 			want := ""
 			if tc.exists {

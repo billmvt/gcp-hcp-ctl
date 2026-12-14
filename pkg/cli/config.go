@@ -22,6 +22,11 @@ func newConfigCmd(effective *config.Config, configPath *string) *cobra.Command {
 
 			if cfgPath != "" {
 				if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+					if *configPath != "" {
+						if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Warning: config file %s does not exist.\n", cfgPath); err != nil {
+							return err
+						}
+					}
 					cfgPath = ""
 				} else if err != nil {
 					return fmt.Errorf("checking config file %s: %w", cfgPath, err)

@@ -119,7 +119,8 @@ func TestUpdateWarningSilentWhenCurrent(t *testing.T) {
 	requests := injectUpdateChecker(t, "v0.1.0")
 	setVersion(t, "v0.1.0")
 
-	_, stderr, err := runRoot(t, nil, "config", "--config", filepath.Join(t.TempDir(), "missing.yaml"))
+	t.Setenv("HOME", t.TempDir())
+	_, stderr, err := runRoot(t, nil, "config")
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -135,7 +136,8 @@ func TestUpdateWarningSkippedForDevelopmentBuilds(t *testing.T) {
 	requests := injectUpdateChecker(t, "v9.9.9")
 	// version keeps its default "dev" from the unset ldflags variable.
 
-	_, stderr, err := runRoot(t, nil, "config", "--config", filepath.Join(t.TempDir(), "missing.yaml"))
+	t.Setenv("HOME", t.TempDir())
+	_, stderr, err := runRoot(t, nil, "config")
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}

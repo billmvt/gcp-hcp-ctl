@@ -391,6 +391,46 @@ func TestFlagDefaultsPreferNewEnvNames(t *testing.T) {
 	}
 }
 
+// TestRequiredFlagsSkipHelpAndCompletion guards that help and shell
+// completion work before --project and --region are configured, while
+// other commands still require them.
+func TestRequiredFlagsSkipHelpAndCompletion(t *testing.T) {
+	for _, env := range []string{"OSD_PROJECT", "OSD_REGION", "GCPHCPCTL_PROJECT", "GCPHCPCTL_REGION"} {
+		t.Setenv(env, "")
+	}
+	cfgPath := filepath.Join(t.TempDir(), "missing.yaml")
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantErr string
+		wantOut string
+	}{
+		{name: "help", args: []string{"help", "--config", cfgPath}},
+		{name: "completion bash", args: []string{"completion", "bash", "--config", cfgPath}},
+		{name: "__complete", args: []string{cobra.ShellCompRequestCmd, "--config", cfgPath, "g"}, wantOut: "get"},
+		{name: "probe", args: []string{"probe", "--config", cfgPath}, wantErr: "--project is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := newRootCmd()
+			root.AddCommand(&cobra.Command{Use: "probe", Run: func(*cobra.Command, []string) {}})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(io.Discard)
+			root.SetArgs(tc.args)
+			err := root.Execute()
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("got error %v, want %q", err, tc.wantErr)
+			}
+			if tc.wantOut != "" && !strings.Contains(out.String(), tc.wantOut) {
+				t.Fatalf("completions missing %q:\n%s", tc.wantOut, out.String())
+			}
+		})
+	}
+}
+
 func assertProgressiveTrace(t *testing.T, trace string, level int) {
 	t.Helper()
 	if level < 6 {

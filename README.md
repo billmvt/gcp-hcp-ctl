@@ -8,9 +8,10 @@ Part of the [GCP HCP](https://github.com/openshift-online/gcp-hcp) project. See 
 > (release assets `osd_*`), environment variables are `OSD_*`, and the config
 > directory is `~/.osd`. Backward compatibility is preserved where possible:
 > the old `GCPHCPCTL_*` environment variables are still read when the
-> corresponding `OSD_*` variable is unset, and an existing `~/.gcphcpctl`
-> directory (config, update-check cache, companion sessions) keeps being used
-> until `~/.osd` exists. One manual step is required: a `gcphcpctl` binary
+> corresponding `OSD_*` variable is unset. Configuration, the update-check
+> cache, and companion sessions use `~/.osd`; `~/.gcphcpctl` is not searched
+> automatically. To reuse an old config, copy it to `~/.osd/config.yaml` or
+> select it explicitly with `--config`. One manual step is required: a `gcphcpctl` binary
 > cannot self-update across the rename because release assets switched from
 > `gcphcpctl_*` to `osd_*`, so download the new `osd` binary once from the
 > [releases page](https://github.com/openshift-online/gcp-hcp-ctl/releases).
@@ -854,9 +855,17 @@ osd cluster create my-cluster --region us-central1 --env integration \
 
 Config file location: `~/.osd/config.yaml`
 
-Legacy names are still accepted: each `OSD_*` variable falls back to its old
-`GCPHCPCTL_*` equivalent when unset (the new name wins when both are set), and
-an existing `~/.gcphcpctl` directory is read until `~/.osd` exists.
+Legacy environment names are still accepted: each `OSD_*` variable falls back
+to its old `GCPHCPCTL_*` equivalent when unset (the new name wins when both are
+set). Legacy directories are not searched automatically. Use `--config` to
+select an existing config explicitly, or copy it to `~/.osd/config.yaml`.
+
+`osd config` displays the current settings without changing or saving them.
+Command flags take priority over environment variables, which take priority over
+the optional configuration file. When that file exists, its path is shown above
+the settings. A missing default file is silent. Use `--config` to read a
+different file; if that file is missing, the command prints a warning to stderr
+and still displays the settings. The command does not create or update config files.
 
 ### Endpoint discovery
 

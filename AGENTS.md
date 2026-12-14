@@ -26,7 +26,7 @@ cmd/
 └── ops/              # Standalone plugin entry point (future extraction)
 pkg/
 ├── cli/              # Root command, version, completion
-├── config/           # Config file loading (~/.osd/config.yaml, with a legacy ~/.gcphcpctl fallback)
+├── config/           # Config file loading (~/.osd/config.yaml; explicit paths via --config)
 ├── cluster/          # Cluster lifecycle commands
 ├── nodepool/         # Nodepool lifecycle commands
 ├── auth/             # Identity-token acquisition
@@ -59,7 +59,7 @@ Cluster and nodepool lifecycle requests go through the Platform API; `ops` debug
 - Go 1.25+ required
 - Google Cloud API clients use ADC; local user ADC can be set up with `gcloud auth application-default login`
 - Platform API identity tokens use service-account ADC or external-account ADC with service-account impersonation; user ADC or absent ADC selects the active gcloud session, which needs `gcloud auth login` (see `pkg/auth/auth.go`)
-- Configuration priority: CLI flags > environment variables > config file (`~/.osd/config.yaml`); `OSD_*` env vars fall back to legacy `GCPHCPCTL_*` names, and a legacy `~/.gcphcpctl` config dir is read until `~/.osd` exists
+- Configuration priority: CLI flags > environment variables > config file (`~/.osd/config.yaml`); `OSD_*` env vars fall back to legacy `GCPHCPCTL_*` names; config, caches, and companion data default to `~/.osd` without legacy-directory fallback
 - Version info injected via `-ldflags` at build time (see `Makefile`)
 
 ## Testing

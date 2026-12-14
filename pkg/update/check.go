@@ -73,9 +73,8 @@ func WithNow(now func() time.Time) CheckerOption {
 }
 
 // NewChecker returns a Checker for the given current version with production
-// defaults: the state is cached under the CLI's config directory (~/.osd,
-// falling back to a legacy ~/.gcphcpctl) and refreshed at most once
-// per 24 hours.
+// defaults: the state is cached under the CLI's config directory (~/.osd)
+// and refreshed at most once per 24 hours.
 func NewChecker(currentVersion string, opts ...CheckerOption) *Checker {
 	checker := &Checker{
 		client:         NewClient(),

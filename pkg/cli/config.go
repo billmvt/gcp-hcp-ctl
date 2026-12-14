@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	"github.com/spf13/cobra"
@@ -11,15 +12,25 @@ import (
 func newConfigCmd(effective *config.Config, configPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Show effective configuration",
-		Long: `Show the effective CLI configuration after merging config file,
-environment variables, and CLI flags.
-
-Config file location: ~/.osd/config.yaml`,
+		Short: "Display the CLI configuration",
+		Long:  "Display the CLI configuration from the config file, or use environment variables if the file is not found.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfgPath := *configPath
 			if cfgPath == "" {
 				cfgPath = config.DefaultConfigPath()
+			}
+
+			if cfgPath != "" {
+				if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+					if *configPath != "" {
+						if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Warning: config file %s does not exist.\n", cfgPath); err != nil {
+							return err
+						}
+					}
+					cfgPath = ""
+				} else if err != nil {
+					return fmt.Errorf("checking config file %s: %w", cfgPath, err)
+				}
 			}
 
 			// Print the effective config as YAML, keyed the same way as config.yaml
@@ -30,8 +41,10 @@ Config file location: ~/.osd/config.yaml`,
 				return err
 			}
 			w := cmd.OutOrStdout()
-			if _, err := fmt.Fprintf(w, "config file: %s\n\n", cfgPath); err != nil {
-				return err
+			if cfgPath != "" {
+				if _, err := fmt.Fprintf(w, "config file: %s\n\n", cfgPath); err != nil {
+					return err
+				}
 			}
 			_, err = w.Write(out)
 			return err

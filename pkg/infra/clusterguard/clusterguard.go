@@ -1,0 +1,164 @@
+// Package clusterguard refuses infrastructure teardown while a cluster still
+// uses it.
+//
+// The documented teardown order is cluster delete first, then iam destroy and
+// network destroy: the control plane needs the installation's IAM and network
+// to tear down its own resources. Cluster deletion is asynchronous, so the
+// destroy commands ask the Platform API whether a cluster with the infra ID
+// still exists (live or deleting) and refuse while one does. The check fails
+// closed: when it cannot run, the destroy is refused unless the caller
+// explicitly skips it.
+package clusterguard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/auth"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/discovery"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/internal/access"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/platformapi"
+	gcpv1 "github.com/openshift-online/gecko/platform-api/api/public/v1"
+	"github.com/spf13/cobra"
+	"k8s.io/apimachinery/pkg/api/meta"
+)
+
+// SkipFlag is the name of the flag that skips the check.
+const SkipFlag = "skip-cluster-check"
+
+// Lister is the slice of platformapi.ClusterInterface the check needs.
+type Lister interface {
+	List(ctx context.Context, namespace string) (*gcpv1.ClusterList, error)
+	Namespace(projectID string) (string, error)
+}
+
+// Resolver resolves the regional Platform API endpoint from the effective
+// configuration.
+type Resolver interface {
+	Region(context.Context, *config.Config) (discovery.RegionInfo, error)
+}
+
+// Guard checks, for one destroy command, that no cluster still uses the infra
+// ID being torn down.
+type Guard struct {
+	// Effective is the resolved configuration (environment, region, endpoint).
+	Effective *config.Config
+	// Resolver discovers the Platform API endpoint when none is explicit.
+	Resolver Resolver
+	// Resources names what the command destroys, e.g. "IAM" or "network",
+	// for the refusal and warning messages.
+	Resources string
+}
+
+// AddSkipFlag registers the --skip-cluster-check flag on a destroy command.
+func AddSkipFlag(cmd *cobra.Command, skip *bool) {
+	cmd.Flags().BoolVar(skip, SkipFlag, false, "Do not check whether a cluster still uses the infra ID (only when the platform API is unavailable and you have confirmed the cluster is gone)")
+}
+
+// Ensure refuses when a cluster still uses infraID in projectID, or when that
+// cannot be confirmed. With skip set it only prints a warning to errOut.
+func (g *Guard) Ensure(cmd *cobra.Command, projectID, infraID string, skip bool, errOut io.Writer) error {
+	if skip {
+		fmt.Fprintf(errOut, "Warning: --%s is set: not checking whether a cluster still uses infra ID %s. Destroying the %s of a cluster that still exists leaves its deletion stuck and orphans resources in the project; you are responsible for confirming the cluster is gone.\n",
+			SkipFlag, infraID, g.Resources)
+		return nil
+	}
+	clusters, err := g.clusters(cmd, projectID)
+	if err == nil {
+		err = Check(cmd.Context(), clusters, projectID, infraID)
+	}
+	if err == nil {
+		return nil
+	}
+	var inUse *InUseError
+	if errors.As(err, &inUse) {
+		return err
+	}
+	return fmt.Errorf("cannot confirm that no cluster still uses infra ID %s: %w\n\nThe control plane needs this %s to tear down its own resources, so it is not destroyed without this check. If the platform API is unavailable and you have confirmed the cluster is gone, re-run with --%s",
+		infraID, err, g.Resources, SkipFlag)
+}
+
+// clusters returns the Platform API cluster client for the project, resolved
+// the same way iam create, verify and update resolve it: an explicit
+// --api-endpoint wins, otherwise regional discovery provides the endpoint.
+func (g *Guard) clusters(cmd *cobra.Command, projectID string) (Lister, error) {
+	if platform := access.Client(cmd); platform != nil {
+		return platform.Clusters(), nil
+	}
+	endpoint, _ := cmd.Flags().GetString("api-endpoint")
+	if strings.TrimSpace(endpoint) == "" {
+		info, err := g.Resolver.Region(cmd.Context(), g.Effective)
+		if err != nil {
+			return nil, err
+		}
+		endpoint = info.PlatformAPIEndpoint
+	}
+	if strings.TrimSpace(endpoint) == "" {
+		return nil, discovery.EndpointRequiredError(discovery.KindAPI, g.Effective.Environment)
+	}
+	platform, err := platformapi.NewClient(endpoint, projectID, auth.NewTokenSource(auth.PlatformAPIAudience))
+	if err != nil {
+		return nil, err
+	}
+	return platform.Clusters(), nil
+}
+
+// Check returns an *InUseError when a cluster in the project uses infraID,
+// live or deleting, and any other error when the project's clusters cannot be
+// listed completely.
+func Check(ctx context.Context, clusters Lister, projectID, infraID string) error {
+	namespace, err := clusters.Namespace(projectID)
+	if err != nil {
+		return err
+	}
+	list, err := clusters.List(ctx, namespace)
+	if err != nil {
+		return fmt.Errorf("listing clusters in project %s: %w", projectID, err)
+	}
+	if list.Continue != "" {
+		return fmt.Errorf("listing clusters in project %s: the platform API returned a partial list", projectID)
+	}
+	for i := range list.Items {
+		if list.Items[i].Spec.InfraID == infraID {
+			return &InUseError{Cluster: &list.Items[i]}
+		}
+	}
+	return nil
+}
+
+// InUseError reports a cluster that still uses the infra ID.
+type InUseError struct {
+	Cluster *gcpv1.Cluster
+}
+
+func (e *InUseError) Error() string {
+	c := e.Cluster
+	if c.DeletionTimestamp != nil {
+		state := fmt.Sprintf("is still being deleted (requested %s)", c.DeletionTimestamp.UTC().Format(time.RFC3339))
+		if progress := deletionProgress(c); progress != "" {
+			state += ": " + progress
+		}
+		return fmt.Sprintf("cluster %s (infra ID %s) %s\n\nIts control plane needs this infrastructure to finish tearing down. Run this command again once 'osd cluster get %s' reports the cluster is not found",
+			c.Name, c.Spec.InfraID, state, c.Name)
+	}
+	return fmt.Sprintf("cluster %s (infra ID %s) still exists\n\nIts control plane needs this infrastructure to tear down its own resources. Delete the cluster first ('osd cluster delete %s --confirm'), then run this command again once 'osd cluster get %s' reports the cluster is not found",
+		c.Name, c.Spec.InfraID, c.Name, c.Name)
+}
+
+// deletionProgress mirrors the "Deleting" detail osd cluster get shows: the
+// DeletionProgressing message, or its reason when there is no message.
+func deletionProgress(c *gcpv1.Cluster) string {
+	deletion := meta.FindStatusCondition(c.Status.Conditions, "DeletionProgressing")
+	if deletion == nil {
+		return ""
+	}
+	if deletion.Message != "" {
+		return deletion.Message
+	}
+	return deletion.Reason
+}

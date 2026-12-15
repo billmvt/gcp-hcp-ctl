@@ -9,18 +9,30 @@ import (
 	"strings"
 
 	"github.com/go-logr/logr"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/discovery"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/infra/clusterguard"
 	"github.com/spf13/cobra"
 )
 
 type DestroyOptions struct {
-	ProjectID   string
-	Region      string
-	InfraID     string
-	SkipConfirm bool
+	ProjectID        string
+	Region           string
+	InfraID          string
+	SkipConfirm      bool
+	SkipClusterCheck bool
 }
 
-func NewDestroyCommand() *cobra.Command {
+// NewDestroyCommand returns the "network destroy" command. effective is the
+// resolved configuration; destroy uses it to reach the platform API for the
+// cluster check.
+func NewDestroyCommand(effective *config.Config) *cobra.Command {
+	return newDestroyCommand(effective, discovery.NewResolver())
+}
+
+func newDestroyCommand(effective *config.Config, resolver clusterguard.Resolver) *cobra.Command {
 	opts := &DestroyOptions{}
+	guard := &clusterguard.Guard{Effective: effective, Resolver: resolver, Resources: "network"}
 
 	cmd := &cobra.Command{
 		Use:   "destroy <infra-id>",
@@ -30,6 +42,15 @@ func NewDestroyCommand() *cobra.Command {
   2. Cloud Router
   3. Subnet
   4. VPC network
+
+The control plane needs this network to tear down its own resources, so delete
+the cluster first. Cluster deletion continues in the background after 'cluster
+delete' returns, so destroy first asks the platform API whether a cluster with
+this infra ID still exists, live or deleting, and refuses while one does. The
+check uses the configured environment and region, and only sees clusters in
+that region. When the check cannot run, destroy refuses; --skip-cluster-check
+skips it, for when the platform API is unavailable and you have confirmed the
+cluster is gone.
 
 Firewall rules are not deleted by this command. Delete the HostedCluster first
 so the control-plane-operator removes its rule, and delete any remaining
@@ -55,6 +76,10 @@ All delete operations tolerate not-found errors (idempotent).`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := logr.FromSlogHandler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
+			if err := guard.Ensure(cmd, opts.ProjectID, opts.InfraID, opts.SkipClusterCheck, cmd.ErrOrStderr()); err != nil {
+				return err
+			}
+
 			if !opts.SkipConfirm {
 				confirmed, err := confirmDestroy(opts.InfraID, opts.ProjectID, opts.Region)
 				if err != nil {
@@ -75,6 +100,7 @@ All delete operations tolerate not-found errors (idempotent).`,
 	}
 
 	cmd.Flags().BoolVar(&opts.SkipConfirm, "yes", false, "Skip confirmation prompt")
+	clusterguard.AddSkipFlag(cmd, &opts.SkipClusterCheck)
 
 	return cmd
 }

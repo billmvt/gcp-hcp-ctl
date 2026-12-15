@@ -1,8 +1,19 @@
 package network
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/discovery"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/internal/access"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/platformapi"
+	gcpv1 "github.com/openshift-online/gecko/platform-api/api/public/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestDestroyOptionsValidateInputs(t *testing.T) {
@@ -79,7 +90,7 @@ func TestDestroyOptionsValidateInputs(t *testing.T) {
 }
 
 func TestNewDestroyCommand(t *testing.T) {
-	cmd := NewDestroyCommand()
+	cmd := NewDestroyCommand(&config.Config{})
 
 	t.Run("When command is created it should have correct use string", func(t *testing.T) {
 		if cmd == nil {
@@ -95,10 +106,55 @@ func TestNewDestroyCommand(t *testing.T) {
 			t.Error("expected yes flag to be defined")
 		}
 	})
+
+	t.Run("When command is created it should have skip-cluster-check flag", func(t *testing.T) {
+		if cmd.Flag("skip-cluster-check") == nil {
+			t.Error("expected skip-cluster-check flag to be defined")
+		}
+	})
+}
+
+type fakeRegionResolver struct{}
+
+func (fakeRegionResolver) Region(context.Context, *config.Config) (discovery.RegionInfo, error) {
+	return discovery.RegionInfo{}, nil
+}
+
+// TestDestroyRefusesWhileClusterExists checks the cluster check runs before
+// the prompt and before any network change, even with --yes.
+func TestDestroyRefusesWhileClusterExists(t *testing.T) {
+	list := gcpv1.ClusterList{Items: []gcpv1.Cluster{{ObjectMeta: metav1.ObjectMeta{Name: "demo"}}}}
+	list.Items[0].Spec.InfraID = "abc"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(list)
+	}))
+	t.Cleanup(server.Close)
+	client, err := platformapi.NewClientForTest(server.URL, "test-project")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := newDestroyCommand(&config.Config{}, fakeRegionResolver{})
+	// --project and --region are root persistent flags in production.
+	cmd.Flags().String("project", "", "GCP project ID")
+	cmd.Flags().String("region", "", "GCP region")
+	cmd.SetContext(access.WithClient(t.Context(), client))
+	cmd.SetArgs([]string{"abc", "--project", "test-project", "--region", "us-central1", "--yes"})
+	cmd.SetOut(&strings.Builder{})
+	cmd.SetErr(&strings.Builder{})
+
+	err = cmd.Execute()
+	if err == nil {
+		t.Fatal("expected a refusal")
+	}
+	if !strings.Contains(err.Error(), "cluster demo (infra ID abc) still exists") {
+		t.Errorf("error %q does not name the cluster", err)
+	}
 }
 
 func TestNewNetworkCmd(t *testing.T) {
-	cmd := NewNetworkCmd()
+	cmd := NewNetworkCmd(&config.Config{})
 
 	if cmd == nil {
 		t.Fatal("expected command to be non-nil")

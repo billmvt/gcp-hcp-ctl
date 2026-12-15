@@ -246,19 +246,32 @@ osd cluster delete <cluster-name> --confirm
 
 Delete the cluster *before* the IAM. The control plane needs this IAM to tear
 down its own resources (firewall rules, forwarding rules, DNS); destroying IAM
-first breaks the cluster deletion. This ordering is why `iam destroy` works
-without the Cluster: by the time teardown runs, the CR is always gone.
+first breaks the cluster deletion. `cluster delete` returns as soon as the
+deletion is requested and the teardown continues in the background, so wait
+until `osd cluster get <cluster-name>` reports the cluster is not found before
+step 6. `iam destroy` enforces this (see step 6).
 
 ### 6. `iam destroy` — tear the installation's IAM down
 
 ```bash
-osd iam destroy <infra-id>
+osd iam destroy <infra-id> --region <region>
 ```
 
-CR-less by design (see step 5). The installation is discovered from the infra
-ID alone: every custom role, component service account, workload identity
-pool and provider, project binding and worker-account member attributable to
-that infra ID in the project.
+**Cluster check.** Before discovering anything or prompting, destroy asks the
+platform API whether a Cluster with this infra ID still exists in the project,
+live or deleting, and refuses while one does (exit `2`, even with `--yes`).
+The refusal names the cluster and, if it is deleting, its deletion progress.
+The check reaches the platform API through endpoint discovery, so it needs a
+region (`--region`, `OSD_REGION` or `region` in config; the environment
+defaults to production), and it only sees clusters in that region. It fails closed: when the check
+cannot run (no endpoint, an authentication or list error), destroy refuses.
+`--skip-cluster-check` skips it, for when the platform API is unavailable and
+you have confirmed the cluster is gone; destroy then prints a warning.
+
+Discovery is CR-less by design (see step 5): the installation is discovered
+from the infra ID alone: every custom role, component service account,
+workload identity pool and provider, project binding and worker-account
+member attributable to that infra ID in the project.
 
 Ownership is proven, not guessed from names. Names alone are ambiguous —
 one infra ID can be a hyphen-prefix of another (`abc` vs `abc-def`), and
@@ -350,7 +363,7 @@ Two safety properties are guaranteed:
   Google regardless.
 
 Exit codes: `0` destroyed (or nothing to destroy), `1` aborted at the
-confirmation, `2` error.
+confirmation, `2` error (including a cluster-check refusal).
 
 ## The receipt handover
 
@@ -391,7 +404,7 @@ immutable on the Cluster; a mismatch there is a support case, not something
 | `iam create` | complete (or converged) | any error (blocked, partial, failure) | — |
 | `iam verify` | in sync | drift found | error |
 | `iam update` | applied / already applied | drift refused | error |
-| `iam destroy` | destroyed / nothing to destroy | aborted at confirmation | error |
+| `iam destroy` | destroyed / nothing to destroy | aborted at confirmation | error, or refused because a cluster still uses the infra ID (or the check could not run) |
 
 ## Frequently asked questions
 

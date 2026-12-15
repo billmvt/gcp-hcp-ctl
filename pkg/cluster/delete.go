@@ -36,6 +36,7 @@ func newDeleteCmd() *cobra.Command {
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Cluster %s (project: %s) deletion initiated.\n", name, cluster.Namespace)
+			fmt.Fprintf(cmd.OutOrStdout(), "The deletion continues in the background. Do not run 'osd iam destroy' or 'osd network destroy' for this cluster until 'osd cluster get %s' reports it is not found: its control plane needs that IAM and network to finish tearing down.\n", name)
 			return nil
 		},
 	}

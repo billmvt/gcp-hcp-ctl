@@ -3,9 +3,12 @@ package iam
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -18,8 +21,12 @@ import (
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	gcpiam "github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/iam"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/infra/iam/plan"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/internal/access"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/platformapi"
+	gcpv1 "github.com/openshift-online/gecko/platform-api/api/public/v1"
 	"google.golang.org/api/googleapi"
 	iamv1 "google.golang.org/api/iam/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestDestroyOptionsValidateInputs(t *testing.T) {
@@ -83,7 +90,7 @@ func TestDestroyOptionsValidateInputs(t *testing.T) {
 }
 
 func TestNewDestroyCommand(t *testing.T) {
-	cmd := NewDestroyCommand()
+	cmd := NewDestroyCommand(&config.Config{})
 
 	if cmd == nil {
 		t.Fatal("expected command to be non-nil")
@@ -96,6 +103,74 @@ func TestNewDestroyCommand(t *testing.T) {
 	yesFlag := cmd.Flag("yes")
 	if yesFlag == nil {
 		t.Error("expected yes flag to be defined")
+	}
+
+	if cmd.Flag("skip-cluster-check") == nil {
+		t.Error("expected skip-cluster-check flag to be defined")
+	}
+}
+
+// TestDestroyClusterCheck checks the cluster check runs before discovery and
+// the prompt, even with --yes, and that a refusal exits 2 (error), never 1
+// (aborted at the confirmation).
+func TestDestroyClusterCheck(t *testing.T) {
+	deleting := gcpv1.ClusterList{Items: []gcpv1.Cluster{{ObjectMeta: metav1.ObjectMeta{Name: "demo"}}}}
+	deleting.Items[0].Spec.InfraID = "abc"
+	now := metav1.Now()
+	deleting.Items[0].DeletionTimestamp = &now
+
+	tests := []struct {
+		name     string
+		resolver *fakeOIDCResolver
+		client   func(t *testing.T) *platformapi.Client
+		wantIn   string
+	}{
+		{
+			name:     "When a deleting cluster uses the infra ID it should refuse",
+			resolver: &fakeOIDCResolver{},
+			client: func(t *testing.T) *platformapi.Client {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(deleting)
+				}))
+				t.Cleanup(server.Close)
+				client, err := platformapi.NewClientForTest(server.URL, "test-project")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return client
+			},
+			wantIn: "cluster demo (infra ID abc) is still being deleted",
+		},
+		{
+			name:     "When no platform API endpoint resolves it should refuse",
+			resolver: &fakeOIDCResolver{},
+			wantIn:   "cannot confirm that no cluster still uses infra ID abc",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := newDestroyCommand(&config.Config{}, tt.resolver)
+			// --project is a root persistent flag in production.
+			cmd.Flags().String("project", "", "GCP project ID")
+			ctx := t.Context()
+			if tt.client != nil {
+				ctx = access.WithClient(ctx, tt.client(t))
+			}
+			cmd.SetContext(ctx)
+			cmd.SetArgs([]string{"abc", "--project", "test-project", "--yes"})
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+
+			err := cmd.Execute()
+			var coded *exit.Error
+			if !errors.As(err, &coded) || coded.Code != 2 {
+				t.Fatalf("error = %v, want exit code 2", err)
+			}
+			if !strings.Contains(err.Error(), tt.wantIn) {
+				t.Errorf("error %q does not contain %q", err, tt.wantIn)
+			}
+		})
 	}
 }
 
@@ -405,7 +480,7 @@ func TestRunTeardown(t *testing.T) {
 func TestHumanOut(t *testing.T) {
 	newCmd := func(t *testing.T, format string) (*cobra.Command, *bytes.Buffer) {
 		t.Helper()
-		cmd := NewDestroyCommand()
+		cmd := NewDestroyCommand(&config.Config{})
 		var errOut bytes.Buffer
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&errOut)
@@ -883,7 +958,7 @@ func TestTeardownConfirmationMatchesRetention(t *testing.T) {
 func TestReportTeardownStructuredOnFailure(t *testing.T) {
 	for _, format := range []string{"json", "yaml"} {
 		t.Run("When "+format+" it should emit the result and exit 2", func(t *testing.T) {
-			cmd := NewDestroyCommand()
+			cmd := NewDestroyCommand(&config.Config{})
 			var stdout bytes.Buffer
 			cmd.SetOut(&stdout)
 			cmd.SetErr(&bytes.Buffer{})

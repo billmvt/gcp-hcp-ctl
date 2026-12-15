@@ -3,11 +3,14 @@ package network
 import (
 	"fmt"
 
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	"github.com/spf13/cobra"
 )
 
-// NewNetworkCmd returns the parent "network" command with create/destroy subcommands.
-func NewNetworkCmd() *cobra.Command {
+// NewNetworkCmd returns the parent "network" command with create/destroy
+// subcommands. effective is the resolved configuration; destroy uses it to
+// reach the platform API for the cluster check.
+func NewNetworkCmd(effective *config.Config) *cobra.Command {
 	var networkCmd *cobra.Command
 	networkCmd = &cobra.Command{
 		Use:   "network",
@@ -32,7 +35,7 @@ network while a firewall rule still references it.`,
 	}
 
 	networkCmd.AddCommand(NewCreateCommand())
-	networkCmd.AddCommand(NewDestroyCommand())
+	networkCmd.AddCommand(NewDestroyCommand(effective))
 
 	return networkCmd
 }

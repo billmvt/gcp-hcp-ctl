@@ -144,10 +144,11 @@ func (m *TeardownManifest) Empty() bool {
 }
 
 // DiscoverTeardown finds every IAM resource attributable to one
-// installation in the project, from the infra ID alone. Destroy is
+// installation in the project, from the infra ID alone. Discovery is
 // CR-less by design: the control plane needs this IAM to tear down its own
-// resources, so the cluster (and its CR) is always gone by the time
-// teardown runs. The installation's namespace is the closure:
+// resources, so destroy runs only once the cluster (and its CR) is gone —
+// the destroy command's cluster check refuses while it still exists. The
+// installation's namespace is the closure:
 //
 //   - custom roles whose ID embeds the hex-encoded infra ID,
 //   - service accounts and pools carrying the installation's ownership

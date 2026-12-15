@@ -31,22 +31,36 @@ type SessionLogger struct {
 
 const sessionMaxAge = 14 * 24 * time.Hour
 
-func sessionsBaseDir() string {
-	// Keep session data under the CLI's config directory (~/.osd).
-	return filepath.Join(config.DefaultConfigDir(), "sre-companion", "sessions")
+func sessionsBaseDir() (string, error) {
+	// Keep session data under the CLI's config directory (~/.osd). An
+	// unresolvable home directory cannot degrade gracefully here: joining an
+	// empty base dir would read and write the working directory, so fail.
+	dir, err := config.RequireConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "sre-companion", "sessions"), nil
 }
 
-func projectSessionDir(project string) string {
-	return filepath.Join(sessionsBaseDir(), project)
+func projectSessionDir(project string) (string, error) {
+	baseDir, err := sessionsBaseDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(baseDir, project), nil
 }
 
 // NewSessionLogger creates a session log file under
 // <config dir>/sre-companion/sessions/<project>/ and removes stale session
 // files across all projects.
 func NewSessionLogger(project string) (*SessionLogger, error) {
-	go cleanupStaleSessions(sessionsBaseDir())
+	baseDir, err := sessionsBaseDir()
+	if err != nil {
+		return nil, err
+	}
+	go cleanupStaleSessions(baseDir)
 
-	dir := projectSessionDir(project)
+	dir := filepath.Join(baseDir, project)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating session dir: %w", err)
 	}
@@ -133,7 +147,10 @@ type SessionSummary struct {
 
 // ListSessions returns past sessions for a project, sorted by last update (newest first).
 func ListSessions(project string) ([]SessionSummary, error) {
-	dir := projectSessionDir(project)
+	dir, err := projectSessionDir(project)
+	if err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {

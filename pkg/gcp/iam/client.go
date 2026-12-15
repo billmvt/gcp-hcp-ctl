@@ -4,6 +4,7 @@ package iam
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/apierror"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/cloudresourcemanager/v1"
+	"google.golang.org/api/compute/v1"
 	"google.golang.org/api/iam/v1"
 	"google.golang.org/api/option"
 )
@@ -40,6 +42,7 @@ type Client struct {
 	ProjectID   string
 	iamService  *iam.Service
 	crmService  *cloudresourcemanager.Service
+	compute     *compute.Service
 	credentials *google.Credentials
 }
 
@@ -66,10 +69,16 @@ func NewClient(ctx context.Context, projectID string, opts ...option.ClientOptio
 	if err != nil {
 		return nil, wrapAuthError("creating Cloud Resource Manager client", err)
 	}
+	computeOpts := append([]option.ClientOption{option.WithScopes(compute.ComputeReadonlyScope)}, opts...)
+	computeService, err := compute.NewService(ctx, computeOpts...)
+	if err != nil {
+		return nil, wrapAuthError("creating Compute Engine client", err)
+	}
 	return &Client{
 		ProjectID:   projectID,
 		iamService:  iamService,
 		crmService:  crmService,
+		compute:     computeService,
 		credentials: credentials,
 	}, nil
 }
@@ -86,6 +95,31 @@ func (c *Client) GetProjectNumber(ctx context.Context) (int64, error) {
 	}
 	return project.ProjectNumber, nil
 }
+
+// GetDefaultComputeServiceAccount returns the service account Compute Engine
+// attaches to instances that request the "default" account. It is usually
+// PROJECT_NUMBER-compute@developer.gserviceaccount.com, but older projects
+// and projects whose default was changed report a different account.
+func (c *Client) GetDefaultComputeServiceAccount(ctx context.Context) (string, error) {
+	project, err := c.compute.Projects.Get(c.ProjectID).Fields("defaultServiceAccount").Context(ctx).Do()
+	if err != nil {
+		return "", wrapAuthError("getting the default Compute Engine service account", err)
+	}
+	// An omitted field must not read as the standard default: callers would
+	// then plan or verify without knowing which account Compute Engine
+	// attaches to NodePool VMs. It is reported as ErrNoDefaultServiceAccount
+	// so callers can tell it apart from a failed read.
+	if project.DefaultServiceAccount == "" {
+		return "", fmt.Errorf("project %s: %w", c.ProjectID, ErrNoDefaultServiceAccount)
+	}
+	return project.DefaultServiceAccount, nil
+}
+
+// ErrNoDefaultServiceAccount reports that Compute Engine answered but named no
+// default service account for the project — for example, the default account
+// was never created or was deleted. It is not a permission or API failure:
+// no account is attached to VMs that do not name one.
+var ErrNoDefaultServiceAccount = errors.New("Compute Engine reports no default service account for the project")
 
 // GetProjectIAMPolicy retrieves the IAM policy for the configured project.
 func (c *Client) GetProjectIAMPolicy(ctx context.Context) (*cloudresourcemanager.Policy, error) {
@@ -291,13 +325,25 @@ func (c *Client) DeleteServiceAccount(ctx context.Context, resource string) erro
 	return err
 }
 
-// GetServiceAccountIAMPolicy retrieves the IAM policy for a service account.
+// conditionalPolicyVersion is the IAM policy version that carries role
+// binding conditions. Reads must request it so conditional bindings come back
+// intact; writes must declare it so they are preserved.
+const conditionalPolicyVersion = 3
+
+// GetServiceAccountIAMPolicy retrieves the IAM policy for a service account
+// at version 3, so conditional role bindings are returned unmodified and can
+// round-trip through a read-modify-write. The returned etag guards the write.
 func (c *Client) GetServiceAccountIAMPolicy(ctx context.Context, resource string) (*iam.Policy, error) {
-	return c.iamService.Projects.ServiceAccounts.GetIamPolicy(resource).Context(ctx).Do()
+	return c.iamService.Projects.ServiceAccounts.GetIamPolicy(resource).
+		OptionsRequestedPolicyVersion(conditionalPolicyVersion).Context(ctx).Do()
 }
 
-// SetServiceAccountIAMPolicy sets the IAM policy for a service account.
+// SetServiceAccountIAMPolicy sets the IAM policy for a service account. The
+// policy is written at version 3 so conditional bindings read through
+// GetServiceAccountIAMPolicy are preserved; the policy's etag, carried from
+// the read, makes a concurrent modification fail instead of being lost.
 func (c *Client) SetServiceAccountIAMPolicy(ctx context.Context, resource string, policy *iam.Policy) error {
+	policy.Version = conditionalPolicyVersion
 	_, err := c.iamService.Projects.ServiceAccounts.SetIamPolicy(
 		resource, &iam.SetIamPolicyRequest{Policy: policy},
 	).Context(ctx).Do()
@@ -479,7 +525,10 @@ func RemoveProjectPolicyMember(policy *cloudresourcemanager.Policy, role, member
 // Returns true if the member was added, false if it already existed.
 func AddServiceAccountPolicyMember(policy *iam.Policy, role, member string) bool {
 	for _, binding := range policy.Bindings {
-		if binding.Role == role {
+		// Only an unconditional binding grants the role outright. Joining a
+		// conditional binding would make the grant depend on someone else's
+		// condition and alter what that binding means.
+		if binding.Role == role && !serviceAccountBindingConditional(binding) {
 			for _, existing := range binding.Members {
 				if existing == member {
 					return false
@@ -494,6 +543,12 @@ func AddServiceAccountPolicyMember(policy *iam.Policy, role, member string) bool
 		Members: []string{member},
 	})
 	return true
+}
+
+// serviceAccountBindingConditional reports whether a binding grants its role
+// only under a condition.
+func serviceAccountBindingConditional(binding *iam.Binding) bool {
+	return binding.Condition != nil && binding.Condition.Expression != ""
 }
 
 // ============================================================================

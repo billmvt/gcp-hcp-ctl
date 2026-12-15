@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/openshift-online/gcp-hcp-ctl/internal/exit"
+	gcpiam "github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/iam"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/infra/iam/plan"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/wifconfigtemplate"
 	gcpv1 "github.com/openshift-online/gecko/platform-api/api/public/v1"
@@ -771,5 +772,141 @@ func TestReportVerificationStructured(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"inSync": true`) {
 		t.Fatalf("missing inSync in:\n%s", out.String())
+	}
+}
+
+// TestVerifyProjectDefaultCompute checks verification expects the worker
+// grants on the project's Compute Engine default account when it is not the
+// standard worker account: a cluster created before the CLI granted it there
+// has NodePools whose VMs cannot boot, and verify must surface that.
+func TestVerifyProjectDefaultCompute(t *testing.T) {
+	defaultResource := "projects/test-project/serviceAccounts/" + legacyDefaultCompute
+
+	t.Run("When the project default lacks the grants it should report them missing", func(t *testing.T) {
+		cluster, templates, rendered := verifyFixture(t)
+		cloud := inSyncCloud(t, rendered)
+		cloud.defaultCompute = legacyDefaultCompute
+		verification, err := runVerify(t, cluster, templates, cloud)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if verification.InSync {
+			t.Fatal("verification is in sync, want missing grants on the project default")
+		}
+		missing := 0
+		for _, grant := range verification.Grants {
+			if grant.On == legacyDefaultCompute {
+				if grant.Status != StatusMissing {
+					t.Errorf("grant %+v status = %s, want missing", grant, grant.Status)
+				}
+				missing++
+			}
+		}
+		if missing != len(rendered.WorkerServiceAccountGrants) {
+			t.Fatalf("missing grants on project default = %d, want %d", missing, len(rendered.WorkerServiceAccountGrants))
+		}
+	})
+
+	t.Run("When the project default holds the grants it should be in sync", func(t *testing.T) {
+		cluster, templates, rendered := verifyFixture(t)
+		cloud := inSyncCloud(t, rendered)
+		cloud.defaultCompute = legacyDefaultCompute
+		policy := &iamv1.Policy{}
+		for _, grant := range rendered.WorkerServiceAccountGrants {
+			policy.Bindings = append(policy.Bindings, &iamv1.Binding{Role: grant.Role, Members: []string{grant.Member}})
+		}
+		cloud.accountPolicies[defaultResource] = policy
+		verification, err := runVerify(t, cluster, templates, cloud)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !verification.InSync {
+			t.Fatalf("verification drift: %+v", verification.Grants)
+		}
+	})
+
+	t.Run("When the project default cannot be read it should report drift and verify the rest", func(t *testing.T) {
+		cluster, templates, rendered := verifyFixture(t)
+		cloud := inSyncCloud(t, rendered)
+		cloud.defaultComputeErr = errors.New("compute.projects.get denied")
+		verification, err := runVerify(t, cluster, templates, cloud)
+		if err != nil {
+			t.Fatalf("verify aborted on an unreadable project default: %v", err)
+		}
+		if verification.InSync {
+			t.Fatal("verification is in sync, want the unreadable default reported")
+		}
+		unreadable, workerMatches := false, 0
+		for _, grant := range verification.Grants {
+			if grant.Status == StatusDiverged && strings.Contains(grant.Detail, "compute.projects.get") {
+				unreadable = true
+			}
+			if grant.On == rendered.WorkerServiceAccount && grant.Status == StatusMatches {
+				workerMatches++
+			}
+		}
+		if !unreadable {
+			t.Fatalf("grants = %+v, want a diverged finding for the unreadable default", verification.Grants)
+		}
+		if workerMatches != len(rendered.WorkerServiceAccountGrants) {
+			t.Fatalf("worker grants matched = %d, want %d: the rest of the report must still be produced", workerMatches, len(rendered.WorkerServiceAccountGrants))
+		}
+	})
+}
+
+// TestVerifyReportsCrossProjectDefault checks verification reports a
+// cross-project project default as drift instead of failing or reading it
+// through the wrong project's resource path.
+func TestVerifyReportsCrossProjectDefault(t *testing.T) {
+	const crossProject = "custom-default@other-project.iam.gserviceaccount.com"
+	cluster, templates, rendered := verifyFixture(t)
+	cloud := inSyncCloud(t, rendered)
+	cloud.defaultCompute = crossProject
+	verification, err := runVerify(t, cluster, templates, cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verification.InSync {
+		t.Fatal("verification is in sync, want the cross-project default reported")
+	}
+	found := false
+	for _, grant := range verification.Grants {
+		if grant.On == crossProject {
+			if grant.Status != StatusDiverged || !strings.Contains(grant.Detail, "another project") {
+				t.Fatalf("finding = %+v, want diverged with the cross-project detail", grant)
+			}
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("grants = %+v, want a finding on %s", verification.Grants, crossProject)
+	}
+	if _, read := cloud.accountPolicies["projects/test-project/serviceAccounts/"+crossProject]; read {
+		t.Fatal("unexpected policy for the cross-project default")
+	}
+}
+
+// TestVerifyReportsMissingProjectDefault checks a project that reports no
+// default service account is reported as drift with its own remedy, and the
+// rest of the report is still produced.
+func TestVerifyReportsMissingProjectDefault(t *testing.T) {
+	cluster, templates, rendered := verifyFixture(t)
+	cloud := inSyncCloud(t, rendered)
+	cloud.defaultComputeErr = fmt.Errorf("project test-project: %w", gcpiam.ErrNoDefaultServiceAccount)
+	verification, err := runVerify(t, cluster, templates, cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, grant := range verification.Grants {
+		if grant.Status == StatusDiverged && strings.Contains(grant.Detail, "no default service account") {
+			found = true
+			if strings.Contains(grant.Detail, "compute.projects.get") {
+				t.Fatalf("detail %q points at permissions for a missing default", grant.Detail)
+			}
+		}
+	}
+	if !found || verification.InSync {
+		t.Fatalf("grants = %+v, want a diverged no-default finding", verification.Grants)
 	}
 }

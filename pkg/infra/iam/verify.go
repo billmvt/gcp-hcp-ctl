@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -176,7 +177,7 @@ type expectedState struct {
 	provider     plan.WorkloadIdentityProvider
 	projectRoles map[string]map[string]bool   // rendered role -> members
 	wifBindings  map[string]map[string]string // component account email -> member -> role
-	workerGrants map[string]string            // actAs member -> role on the worker account
+	workerGrants map[string]map[string]string // worker or project-default account -> actAs member -> role
 }
 
 func newExpectedState() *expectedState {
@@ -186,7 +187,7 @@ func newExpectedState() *expectedState {
 		accounts:     map[string]string{},
 		projectRoles: map[string]map[string]bool{},
 		wifBindings:  map[string]map[string]string{},
-		workerGrants: map[string]string{},
+		workerGrants: map[string]map[string]string{},
 	}
 }
 
@@ -220,7 +221,10 @@ func (e *expectedState) add(rendered *plan.Plan) {
 		e.wifBindings[binding.ServiceAccountEmail][binding.Member] = binding.Role
 	}
 	for _, grant := range rendered.WorkerServiceAccountGrants {
-		e.workerGrants[grant.Member] = grant.Role
+		if e.workerGrants[grant.OnServiceAccount] == nil {
+			e.workerGrants[grant.OnServiceAccount] = map[string]string{}
+		}
+		e.workerGrants[grant.OnServiceAccount][grant.Member] = grant.Role
 	}
 }
 
@@ -288,16 +292,44 @@ func (o *VerifyOptions) verifyConfiguration(ctx context.Context, cluster *gcpv1.
 		}
 	}
 
+	// NodePool VMs boot with the project's Compute Engine default account;
+	// when it is not the contract worker account, the worker grants are
+	// expected on it as well. A default that cannot be read or belongs to
+	// another project is reported as drift and left out of the expectation,
+	// so the rest of the report is still produced.
+	var defaultFinding *GrantVerification
+	defaultCompute, err := cloud.GetDefaultComputeServiceAccount(ctx)
+	switch {
+	case errors.Is(err, gcpiam.ErrNoDefaultServiceAccount):
+		defaultFinding = &GrantVerification{
+			Role: workerActAsRole, On: "project default Compute Engine service account", Status: StatusDiverged,
+			Detail: "Compute Engine reports no default service account for the project; NodePool VMs that name no account cannot boot — set a project default service account in the project",
+		}
+		defaultCompute = ""
+	case err != nil:
+		defaultFinding = &GrantVerification{
+			Role: workerActAsRole, On: "project default Compute Engine service account", Status: StatusDiverged,
+			Detail: fmt.Sprintf("could not read the project's default Compute Engine service account (%v); worker grants on it are unverified — grant compute.projects.get to verify them", err),
+		}
+		defaultCompute = ""
+	case defaultCompute != "" && defaultCompute != worker && !plan.ServiceAccountInProject(defaultCompute, o.ProjectID, projectNumber):
+		defaultFinding = &GrantVerification{
+			Role: workerActAsRole, On: defaultCompute, Status: StatusDiverged,
+			Detail: fmt.Sprintf("the project's default Compute Engine service account belongs to another project; NodePool VMs boot with it but the worker grants cannot be applied there — set the project default to an account in project %s", o.ProjectID),
+		}
+		defaultCompute = ""
+	}
 	// Render the expectation from every verified application. Each template is
 	// re-fetched and its exact name/UID/digest pin verified, so a catalog that
 	// no longer serves what the cluster asserts fails instead of verifying
 	// against different content.
 	renders, err := renderPinned(ctx, templates, plan.Input{
-		ProjectID:            o.ProjectID,
-		ProjectNumber:        projectNumber,
-		InfraID:              cluster.Spec.InfraID,
-		WorkerServiceAccount: worker,
-		OIDCIssuerURL:        cluster.Spec.IssuerURL,
+		ProjectID:                    o.ProjectID,
+		ProjectNumber:                projectNumber,
+		InfraID:                      cluster.Spec.InfraID,
+		WorkerServiceAccount:         worker,
+		DefaultComputeServiceAccount: defaultCompute,
+		OIDCIssuerURL:                cluster.Spec.IssuerURL,
 	}, applications, o.ClusterName)
 	if err != nil {
 		return nil, err
@@ -324,6 +356,9 @@ func (o *VerifyOptions) verifyConfiguration(ctx context.Context, cluster *gcpv1.
 	o.checkAccounts(ctx, verification, cloud, expected)
 	o.checkFederation(ctx, verification, cloud, expected)
 	o.checkGrants(ctx, verification, cloud, expected, worker)
+	if defaultFinding != nil {
+		verification.Grants = append(verification.Grants, *defaultFinding)
+	}
 	o.checkWiring(verification, cluster, expected, projectNumber)
 	verification.InSync = verification.DriftCount() == 0
 	return verification, nil
@@ -679,29 +714,43 @@ func (o *VerifyOptions) checkWIFGrants(ctx context.Context, verification *Verifi
 // only the planned members are checked: grants held by other installations'
 // accounts and other roles are out of scope, and extras are not reported.
 func (o *VerifyOptions) checkWorkerGrants(ctx context.Context, verification *Verification, cloud verifyClient, expected *expectedState, worker string) {
-	policy, err := cloud.GetServiceAccountIAMPolicy(ctx, fmt.Sprintf("projects/%s/serviceAccounts/%s", o.ProjectID, worker))
-	if err != nil {
-		verification.Grants = append(verification.Grants, GrantVerification{
-			On: worker, Status: StatusDiverged,
-			Detail: fmt.Sprintf("reading worker service-account IAM policy: %v", err),
-		})
-		return
+	// The contract worker account is always checked; the project's Compute
+	// Engine default is checked too when the plan grants on it.
+	accounts := []string{worker}
+	for _, account := range sortedKeysOf(expected.workerGrants) {
+		if account != worker {
+			accounts = append(accounts, account)
+		}
 	}
-	for _, role := range sortedRoles(expected.workerGrants) {
-		want := membersOfRole(expected.workerGrants, role)
-		actual, unconditional := iamPolicyMembers(policy, role)
-		for _, member := range sortedSet(want) {
-			finding := GrantVerification{Member: member, Role: role, On: worker}
-			switch {
-			case unconditional[member]:
-				finding.Status = StatusMatches
-			case actual[member]:
-				finding.Status = StatusMissing
-				finding.Detail = conditionalBindingDetail
-			default:
-				finding.Status = StatusMissing
+	for _, account := range accounts {
+		policy, err := cloud.GetServiceAccountIAMPolicy(ctx, fmt.Sprintf("projects/%s/serviceAccounts/%s", o.ProjectID, account))
+		if err != nil {
+			verification.Grants = append(verification.Grants, GrantVerification{
+				On: account, Status: StatusDiverged,
+				Detail: fmt.Sprintf("reading service-account IAM policy: %v", err),
+			})
+			continue
+		}
+		if policy == nil {
+			policy = &iamv1.Policy{}
+		}
+		grants := expected.workerGrants[account]
+		for _, role := range sortedRoles(grants) {
+			want := membersOfRole(grants, role)
+			actual, unconditional := iamPolicyMembers(policy, role)
+			for _, member := range sortedSet(want) {
+				finding := GrantVerification{Member: member, Role: role, On: account}
+				switch {
+				case unconditional[member]:
+					finding.Status = StatusMatches
+				case actual[member]:
+					finding.Status = StatusMissing
+					finding.Detail = conditionalBindingDetail
+				default:
+					finding.Status = StatusMissing
+				}
+				verification.Grants = append(verification.Grants, finding)
 			}
-			verification.Grants = append(verification.Grants, finding)
 		}
 	}
 }

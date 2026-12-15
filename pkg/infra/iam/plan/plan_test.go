@@ -398,3 +398,176 @@ func reverseRoleBindings(in []gcpv1.WIFConfigRoleBinding) []gcpv1.WIFConfigRoleB
 	}
 	return out
 }
+
+// legacyDefault is a legacy Developers Console default Compute account, as
+// seen on older projects whose Compute Engine default is not the standard
+// PROJECT_NUMBER-compute account.
+const legacyDefault = "123456789-0e9slvv63c1s4tqgsbsqlv8imruusjr9@developer.gserviceaccount.com"
+
+// TestBuildProjectDefaultComputeAccount checks that worker grants also land
+// on the project's Compute Engine default account when it differs, because
+// NodePool VMs boot with the project default.
+func TestBuildProjectDefaultComputeAccount(t *testing.T) {
+	standard := buildBaseline(t)
+
+	t.Run("When the project default is a different account it should grant actAs on both", func(t *testing.T) {
+		input := goldenInput()
+		input.DefaultComputeServiceAccount = legacyDefault
+		plan, err := Build(loadBaseline(t).Spec, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan.DefaultComputeServiceAccount != legacyDefault {
+			t.Fatalf("DefaultComputeServiceAccount = %q, want %q", plan.DefaultComputeServiceAccount, legacyDefault)
+		}
+		if plan.WorkerServiceAccount != input.WorkerServiceAccount {
+			t.Fatalf("WorkerServiceAccount = %q; the contract worker account must not change", plan.WorkerServiceAccount)
+		}
+		if got, want := len(plan.WorkerServiceAccountGrants), 2*len(standard.WorkerServiceAccountGrants); got != want {
+			t.Fatalf("worker grants = %d, want %d", got, want)
+		}
+		onWorker, onDefault := map[string]bool{}, map[string]bool{}
+		for _, grant := range plan.WorkerServiceAccountGrants {
+			switch grant.OnServiceAccount {
+			case input.WorkerServiceAccount:
+				onWorker[grant.Member+grant.Role] = true
+			case legacyDefault:
+				onDefault[grant.Member+grant.Role] = true
+			default:
+				t.Fatalf("grant on unexpected account %s", grant.OnServiceAccount)
+			}
+		}
+		if !reflect.DeepEqual(onWorker, onDefault) {
+			t.Fatalf("grants differ between accounts: worker %v, default %v", onWorker, onDefault)
+		}
+		for _, grant := range standard.WorkerServiceAccountGrants {
+			if !onDefault[grant.Member+grant.Role] {
+				t.Errorf("project default is missing %s %s", grant.Member, grant.Role)
+			}
+		}
+	})
+
+	t.Run("When the project default is the standard account it should render the standard plan", func(t *testing.T) {
+		input := goldenInput()
+		input.DefaultComputeServiceAccount = input.WorkerServiceAccount
+		plan, err := Build(loadBaseline(t).Spec, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan.DefaultComputeServiceAccount != "" {
+			t.Fatalf("DefaultComputeServiceAccount = %q, want empty", plan.DefaultComputeServiceAccount)
+		}
+		got, err := plan.Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := standard.Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("fingerprint changed for a standard project: %s != %s", got, want)
+		}
+	})
+
+	t.Run("When the project default differs it should change the fingerprint", func(t *testing.T) {
+		input := goldenInput()
+		input.DefaultComputeServiceAccount = legacyDefault
+		plan, err := Build(loadBaseline(t).Spec, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := plan.Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := standard.Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got == want {
+			t.Fatal("fingerprint must bind the project default account grants")
+		}
+	})
+
+	t.Run("When the project default is a user-managed account it should accept it", func(t *testing.T) {
+		input := goldenInput()
+		input.DefaultComputeServiceAccount = "custom-default@my-project.iam.gserviceaccount.com"
+		if _, err := Build(loadBaseline(t).Spec, input); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	for _, bad := range []string{"not-an-email", "x@example.com", "Upper@developer.gserviceaccount.com"} {
+		t.Run("When the project default is "+bad+" it should fail closed", func(t *testing.T) {
+			input := goldenInput()
+			input.DefaultComputeServiceAccount = bad
+			if _, err := Build(loadBaseline(t).Spec, input); err == nil || !strings.Contains(err.Error(), "default Compute Engine service account") {
+				t.Fatalf("err = %v, want default Compute Engine service account validation error", err)
+			}
+		})
+	}
+}
+
+// TestServiceAccountInProject checks the ownership rule worker grants rely
+// on: they address accounts as projects/PROJECT_ID/serviceAccounts/EMAIL.
+func TestServiceAccountInProject(t *testing.T) {
+	for _, tc := range []struct {
+		email string
+		want  bool
+	}{
+		{"123456789-compute@developer.gserviceaccount.com", true},
+		{legacyDefault, true},
+		{"custom@my-project.iam.gserviceaccount.com", true},
+		{"my-project@appspot.gserviceaccount.com", true},
+		{"other-project@appspot.gserviceaccount.com", false},
+		{"987654321-compute@developer.gserviceaccount.com", false},
+		{"custom@other-project.iam.gserviceaccount.com", false},
+		{"custom@my-project-2.iam.gserviceaccount.com", false},
+		{"1234567890-compute@developer.gserviceaccount.com", false},
+		{"no-at-sign", false},
+	} {
+		if got := ServiceAccountInProject(tc.email, "my-project", "123456789"); got != tc.want {
+			t.Errorf("ServiceAccountInProject(%q) = %v, want %v", tc.email, got, tc.want)
+		}
+	}
+}
+
+// TestBuildRejectsCrossProjectDefault checks a project default owned by
+// another project fails planning: worker grants cannot address it.
+func TestBuildRejectsCrossProjectDefault(t *testing.T) {
+	for _, email := range []string{"custom@other-project.iam.gserviceaccount.com", "987654321-compute@developer.gserviceaccount.com"} {
+		input := goldenInput()
+		input.DefaultComputeServiceAccount = email
+		if _, err := Build(loadBaseline(t).Spec, input); err == nil || !strings.Contains(err.Error(), "belongs to another project") {
+			t.Errorf("%s: err = %v, want cross-project rejection", email, err)
+		}
+	}
+}
+
+// TestBuildSortsGrantsAcrossTargets checks worker grants on both targets are
+// strictly ordered by member, role, then target account, so a plan with a
+// non-standard project default renders deterministically.
+func TestBuildSortsGrantsAcrossTargets(t *testing.T) {
+	input := goldenInput()
+	input.DefaultComputeServiceAccount = legacyDefault
+	plan, err := Build(loadBaseline(t).Spec, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants := plan.WorkerServiceAccountGrants
+	for i := 1; i < len(grants); i++ {
+		a, b := grants[i-1], grants[i]
+		key := func(g WorkerServiceAccountGrant) string {
+			return g.Member + "\x00" + g.Role + "\x00" + g.OnServiceAccount
+		}
+		if key(a) >= key(b) {
+			t.Fatalf("grants %d and %d out of order: %+v then %+v", i-1, i, a, b)
+		}
+	}
+	// Each member's two grants are adjacent and cover both targets; the
+	// target account breaks the tie between them.
+	if grants[0].Member != grants[1].Member || grants[0].OnServiceAccount == grants[1].OnServiceAccount {
+		t.Fatalf("first member's grants = %+v, %+v, want one per target", grants[0], grants[1])
+	}
+}

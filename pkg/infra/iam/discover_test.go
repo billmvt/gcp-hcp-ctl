@@ -2,11 +2,13 @@ package iam
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/infra/iam/plan"
 	cloudresourcemanager "google.golang.org/api/cloudresourcemanager/v1"
+	"google.golang.org/api/googleapi"
 	iamv1 "google.golang.org/api/iam/v1"
 )
 
@@ -19,10 +21,46 @@ type fakeDiscoverCloud struct {
 	providers       map[string][]*iamv1.WorkloadIdentityPoolProvider
 	projectPolicy   *cloudresourcemanager.Policy
 	accountPolicies map[string]*iamv1.Policy
+	// defaultCompute overrides the project's Compute Engine default account;
+	// empty serves the standard PROJECT_NUMBER-compute account.
+	defaultCompute    string
+	defaultComputeErr error
+	// accountPolicyErrs fails reads of specific account IAM policies.
+	accountPolicyErrs map[string]error
+	// transientPolicyErrs fails the next N reads of a policy with
+	// transientCode (503 when unset).
+	transientPolicyErrs map[string]int
+	transientCode       int
+	// transientDefaultErrs fails the next N default lookups with a 503.
+	transientDefaultErrs int
+	// defaultComputeHook runs at the start of each default lookup.
+	defaultComputeHook func()
+	// policyReads counts policy reads per resource.
+	policyReads map[string]int
 }
 
 func (f *fakeDiscoverCloud) GetProjectNumber(context.Context) (int64, error) {
 	return f.projectNumber, nil
+}
+
+func (f *fakeDiscoverCloud) GetDefaultComputeServiceAccount(ctx context.Context) (string, error) {
+	if f.defaultComputeHook != nil {
+		f.defaultComputeHook()
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+	}
+	if f.transientDefaultErrs > 0 {
+		f.transientDefaultErrs--
+		return "", &googleapi.Error{Code: 503, Message: "backend unavailable"}
+	}
+	if f.defaultComputeErr != nil {
+		return "", f.defaultComputeErr
+	}
+	if f.defaultCompute != "" {
+		return f.defaultCompute, nil
+	}
+	return fmt.Sprintf("%d-compute@developer.gserviceaccount.com", f.projectNumber), nil
 }
 
 func (f *fakeDiscoverCloud) ListProjectRoles(context.Context) ([]*iamv1.Role, error) {
@@ -46,7 +84,40 @@ func (f *fakeDiscoverCloud) GetProjectIAMPolicy(context.Context) (*cloudresource
 }
 
 func (f *fakeDiscoverCloud) GetServiceAccountIAMPolicy(_ context.Context, resource string) (*iamv1.Policy, error) {
-	return f.accountPolicies[resource], nil
+	if f.policyReads == nil {
+		f.policyReads = map[string]int{}
+	}
+	f.policyReads[resource]++
+	if f.transientPolicyErrs[resource] > 0 {
+		f.transientPolicyErrs[resource]--
+		code := f.transientCode
+		if code == 0 {
+			code = 503
+		}
+		return nil, &googleapi.Error{Code: code, Message: "transient"}
+	}
+	if err, found := f.accountPolicyErrs[resource]; found {
+		return nil, err
+	}
+	return copyIAMPolicy(f.accountPolicies[resource]), nil
+}
+
+// copyIAMPolicy deep-copies a policy, as a real API read returns a fresh
+// object: in-place edits by the caller must not reach the stored policy
+// unless they are written back.
+func copyIAMPolicy(policy *iamv1.Policy) *iamv1.Policy {
+	if policy == nil {
+		return nil
+	}
+	data, err := json.Marshal(policy)
+	if err != nil {
+		panic(err)
+	}
+	out := &iamv1.Policy{}
+	if err := json.Unmarshal(data, out); err != nil {
+		panic(err)
+	}
+	return out
 }
 
 // discoverCloudFromRender builds the discovery cloud holding exactly one

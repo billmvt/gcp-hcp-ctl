@@ -85,12 +85,25 @@ Examples:
 }
 
 // historyFilePath returns the readline history file, resolved like the
-// session store: under the CLI's config directory (~/.osd).
-func historyFilePath() string {
-	return filepath.Join(config.DefaultConfigDir(), "sre-companion", "readline_history")
+// session store: under the CLI's config directory (~/.osd). It fails when the
+// home directory cannot be resolved, so history is never written to the
+// working directory.
+func historyFilePath() (string, error) {
+	dir, err := config.RequireConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "sre-companion", "readline_history"), nil
 }
 
 func runCompanion(ctx context.Context, project, region, serviceName, pdIncident string, stdout, stderr io.Writer) error {
+	// Fail before any discovery when the config directory cannot be resolved:
+	// readline history and session data would have nowhere to go.
+	historyFile, err := historyFilePath()
+	if err != nil {
+		return err
+	}
+
 	client := cloudrun.NewClient(ctx, project, region)
 
 	// Discover service URL and available tools concurrently.
@@ -145,8 +158,6 @@ func runCompanion(ctx context.Context, project, region, serviceName, pdIncident 
 
 	// Set up readline with history and colored prompt.
 	prompt := fmt.Sprintf("\n%s───────────────────────────────────────────%s\n%s%s> %s", dim, reset, bold, project, reset)
-
-	historyFile := historyFilePath()
 
 	rl, err := readline.NewFromConfig(&readline.Config{
 		Prompt:          prompt,

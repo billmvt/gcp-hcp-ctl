@@ -142,7 +142,7 @@ func TestAccessGlobalEndpointWithoutRegion(t *testing.T) {
 			ctx := access.WithResolver(context.Background(), staticAuthorizationResolver{info: discovery.AuthorizationInfo{Endpoint: stableURL}})
 			root := newRootCmd()
 			root.SetContext(ctx)
-			root.SetArgs([]string{group, "list", "--project", "customer", "--env", "int", "--config", filepath.Join(t.TempDir(), "missing.yaml")})
+			root.SetArgs([]string{group, "list", "--project", "customer", "--env", "int", "--config", emptyConfigFile(t)})
 			if err := root.Execute(); err == nil || err.Error() != "API endpoint must use HTTPS" {
 				t.Fatalf("resolved endpoint was not used without a region: %v", err)
 			}

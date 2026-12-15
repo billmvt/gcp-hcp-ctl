@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -90,13 +91,23 @@ func (c *Config) UnmarshalYAML(value *yaml.Node) error {
 }
 
 // DefaultConfigDir returns ~/.osd for configuration, the update-check cache,
-// and companion sessions. Legacy directories do not affect this default.
+// and companion sessions. Legacy directories do not affect this default. It
+// returns an empty string when the home directory cannot be resolved; callers
+// that cannot degrade gracefully use RequireConfigDir instead.
 func DefaultConfigDir() string {
+	dir, _ := RequireConfigDir()
+	return dir
+}
+
+// RequireConfigDir is DefaultConfigDir for callers that persist data under the
+// config directory: it returns an error instead of an empty path, which those
+// callers would otherwise join into a path relative to the working directory.
+func RequireConfigDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ""
+		return "", fmt.Errorf("resolving the config directory: %w", err)
 	}
-	return filepath.Join(home, ".osd")
+	return filepath.Join(home, ".osd"), nil
 }
 
 // DefaultConfigPath returns the default config file path.
@@ -133,6 +144,19 @@ func Load(path string) (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+// WarnIfMissing writes a warning to w when an explicitly selected config file
+// does not exist. Loading tolerates a missing file — settings fall back to
+// flags, environment variables, and defaults — so a typo'd path would
+// otherwise go unnoticed. An empty path (the optional default) stays silent.
+func WarnIfMissing(path string, w io.Writer) {
+	if path == "" {
+		return
+	}
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		fmt.Fprintf(w, "Warning: config file %s does not exist.\n", path)
+	}
 }
 
 // FromEnvironment reads the supported CLI environment variables. OSD_*

@@ -29,6 +29,7 @@ func newRootCmd() *cobra.Command {
 	root.Use = "osd-ops"
 	root.Short = "Operational commands for GCP HCP cluster debugging"
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		config.WarnIfMissing(configPath, cmd.ErrOrStderr())
 		cfg, err := config.Load(configPath)
 		if err != nil {
 			return err

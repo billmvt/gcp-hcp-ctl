@@ -118,6 +118,63 @@ func TestEndpointFlagsOverrideEnvironmentAndFile(t *testing.T) {
 	}
 }
 
+// emptyConfigFile returns an existing empty config file: the command loads no
+// settings from it, and — unlike a missing explicit --config path — it stays
+// off stderr, which tracing tests assert on.
+func emptyConfigFile(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestMissingExplicitConfigWarns guards the shared missing-config warning: any
+// command given an explicit --config path that does not exist warns on stderr,
+// while the default path stays silent.
+func TestMissingExplicitConfigWarns(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		configPath  string
+		wantWarning string
+	}{
+		{
+			name:        "explicit missing config warns",
+			configPath:  filepath.Join(t.TempDir(), "missing.yaml"),
+			wantWarning: "does not exist",
+		},
+		{name: "missing default config is silent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.wantWarning == "" {
+				t.Setenv("HOME", t.TempDir())
+			}
+			args := []string{"version"}
+			if tc.configPath != "" {
+				args = append(args, "--config", tc.configPath)
+			}
+			var out, stderr bytes.Buffer
+			root := newRootCmd()
+			root.SetOut(&out)
+			root.SetErr(&stderr)
+			root.SetArgs(args)
+			if err := root.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantWarning == "" {
+				if stderr.Len() != 0 {
+					t.Errorf("missing default config must be silent: %s", stderr.String())
+				}
+				return
+			}
+			if !strings.Contains(stderr.String(), tc.wantWarning) || !strings.Contains(stderr.String(), tc.configPath) {
+				t.Errorf("stderr = %q, want warning about %q", stderr.String(), tc.configPath)
+			}
+		})
+	}
+}
+
 func TestVerbosityHelp(t *testing.T) {
 	root := newRootCmd()
 	var out bytes.Buffer

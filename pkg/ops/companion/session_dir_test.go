@@ -33,12 +33,38 @@ func TestSessionPathsFollowConfigDir(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got, want := sessionsBaseDir(), filepath.Join(home, tc.wantDir, "sre-companion", "sessions"); got != want {
+			sessionsDir, err := sessionsBaseDir()
+			if err != nil {
+				t.Fatalf("sessionsBaseDir: %v", err)
+			}
+			if got, want := sessionsDir, filepath.Join(home, tc.wantDir, "sre-companion", "sessions"); got != want {
 				t.Errorf("sessionsBaseDir() = %q, want %q", got, want)
 			}
-			if got, want := historyFilePath(), filepath.Join(home, tc.wantDir, "sre-companion", "readline_history"); got != want {
+			historyPath, err := historyFilePath()
+			if err != nil {
+				t.Fatalf("historyFilePath: %v", err)
+			}
+			if got, want := historyPath, filepath.Join(home, tc.wantDir, "sre-companion", "readline_history"); got != want {
 				t.Errorf("historyFilePath() = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// TestSessionPathsFailWithoutHome guards the fail-loudly behavior when the
+// home directory cannot be resolved: the session store, history, and session
+// logger must return errors instead of paths relative to the working
+// directory.
+func TestSessionPathsFailWithoutHome(t *testing.T) {
+	t.Setenv("HOME", "")
+
+	if _, err := sessionsBaseDir(); err == nil {
+		t.Error("sessionsBaseDir() succeeded without a home directory")
+	}
+	if _, err := historyFilePath(); err == nil {
+		t.Error("historyFilePath() succeeded without a home directory")
+	}
+	if _, err := NewSessionLogger("test-project"); err == nil {
+		t.Error("NewSessionLogger() succeeded without a home directory")
 	}
 }

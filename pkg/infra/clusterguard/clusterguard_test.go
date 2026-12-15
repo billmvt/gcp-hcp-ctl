@@ -50,6 +50,10 @@ func (r *fakeResolver) Region(context.Context, *config.Config) (discovery.Region
 	return r.info, r.err
 }
 
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
+
 func cluster(name, infraID string, deleting bool, conditions ...metav1.Condition) gcpv1.Cluster {
 	c := gcpv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: name}}
 	c.Spec.InfraID = infraID
@@ -162,10 +166,14 @@ func clustersServer(t *testing.T, code int, list *gcpv1.ClusterList) *platformap
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
 		if list != nil {
-			_ = json.NewEncoder(w).Encode(list)
+			if err := json.NewEncoder(w).Encode(list); err != nil {
+				t.Errorf("encoding cluster list: %v", err)
+			}
 			return
 		}
-		_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","code":403}`))
+		if _, err := w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","code":403}`)); err != nil {
+			t.Errorf("writing status response: %v", err)
+		}
 	}))
 	t.Cleanup(server.Close)
 	client, err := platformapi.NewClientForTest(server.URL, "test-project")
@@ -201,6 +209,14 @@ func TestEnsure(t *testing.T) {
 			if !strings.Contains(errOut.String(), want) {
 				t.Errorf("warning %q does not contain %q", errOut.String(), want)
 			}
+		}
+	})
+
+	t.Run("When skipped and the warning cannot be written it should refuse", func(t *testing.T) {
+		guard := &Guard{Effective: &config.Config{}, Resolver: &fakeResolver{}, Resources: "IAM"}
+		err := guard.Ensure(guardCommand(t, nil), "test-project", "abc", true, failingWriter{})
+		if err == nil || !strings.Contains(err.Error(), "writing the --skip-cluster-check warning") {
+			t.Fatalf("expected a refusal naming the failed warning, got %v", err)
 		}
 	})
 

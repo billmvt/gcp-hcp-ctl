@@ -127,7 +127,9 @@ func TestDestroyRefusesWhileClusterExists(t *testing.T) {
 	list.Items[0].Spec.InfraID = "abc"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(list)
+		if err := json.NewEncoder(w).Encode(list); err != nil {
+			t.Errorf("encoding cluster list: %v", err)
+		}
 	}))
 	t.Cleanup(server.Close)
 	client, err := platformapi.NewClientForTest(server.URL, "test-project")

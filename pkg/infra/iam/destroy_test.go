@@ -131,7 +131,9 @@ func TestDestroyClusterCheck(t *testing.T) {
 			client: func(t *testing.T) *platformapi.Client {
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
-					_ = json.NewEncoder(w).Encode(deleting)
+					if err := json.NewEncoder(w).Encode(deleting); err != nil {
+						t.Errorf("encoding cluster list: %v", err)
+					}
 				}))
 				t.Cleanup(server.Close)
 				client, err := platformapi.NewClientForTest(server.URL, "test-project")

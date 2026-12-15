@@ -64,8 +64,12 @@ func AddSkipFlag(cmd *cobra.Command, skip *bool) {
 // cannot be confirmed. With skip set it only prints a warning to errOut.
 func (g *Guard) Ensure(cmd *cobra.Command, projectID, infraID string, skip bool, errOut io.Writer) error {
 	if skip {
-		fmt.Fprintf(errOut, "Warning: --%s is set: not checking whether a cluster still uses infra ID %s. Destroying the %s of a cluster that still exists leaves its deletion stuck and orphans resources in the project; you are responsible for confirming the cluster is gone.\n",
-			SkipFlag, infraID, g.Resources)
+		// The warning is the only signal that the check was skipped: refuse
+		// rather than destroy silently when it cannot be written.
+		if _, err := fmt.Fprintf(errOut, "Warning: --%s is set: not checking whether a cluster still uses infra ID %s. Destroying the %s of a cluster that still exists leaves its deletion stuck and orphans resources in the project; you are responsible for confirming the cluster is gone.\n",
+			SkipFlag, infraID, g.Resources); err != nil {
+			return fmt.Errorf("writing the --%s warning: %w", SkipFlag, err)
+		}
 		return nil
 	}
 	clusters, err := g.clusters(cmd, projectID)

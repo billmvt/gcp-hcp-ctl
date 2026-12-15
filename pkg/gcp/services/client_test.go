@@ -104,6 +104,8 @@ func TestRequiredServicesPinned(t *testing.T) {
 		"dns.googleapis.com",
 		"networkservices.googleapis.com",
 		"networkmanagement.googleapis.com",
+		"serviceusage.googleapis.com",
+		"servicedirectory.googleapis.com",
 	}
 	if len(RequiredServices) != len(want) {
 		t.Fatalf("RequiredServices has %d entries, want %d: %v", len(RequiredServices), len(want), RequiredServices)
@@ -116,29 +118,37 @@ func TestRequiredServicesPinned(t *testing.T) {
 }
 
 func TestCheckRequiredEnabledDisabledService(t *testing.T) {
-	states := allEnabledStates()
-	states["iamcredentials.googleapis.com"] = "DISABLED"
-	client := newTestClient(t, "test-project", serviceStateHandler(t, states))
-
-	err := client.CheckRequiredEnabled(context.Background())
-	if err == nil {
-		t.Fatal("expected an error for a disabled service")
-	}
-	for _, want := range []string{
+	for _, disabled := range []string{
 		"iamcredentials.googleapis.com",
-		"gcloud services enable iamcredentials.googleapis.com --project test-project",
+		"serviceusage.googleapis.com",
+		"servicedirectory.googleapis.com",
 	} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not contain %q", err.Error(), want)
-		}
-	}
-	for _, name := range RequiredServices {
-		if name == "iamcredentials.googleapis.com" {
-			continue
-		}
-		if strings.Contains(err.Error(), name+",") {
-			t.Errorf("error should not list the enabled service %q: %q", name, err.Error())
-		}
+		t.Run(disabled, func(t *testing.T) {
+			states := allEnabledStates()
+			states[disabled] = "DISABLED"
+			client := newTestClient(t, "test-project", serviceStateHandler(t, states))
+
+			err := client.CheckRequiredEnabled(context.Background())
+			if err == nil {
+				t.Fatal("expected an error for a disabled service")
+			}
+			for _, want := range []string{
+				disabled,
+				"gcloud services enable " + disabled + " --project test-project",
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err.Error(), want)
+				}
+			}
+			for _, name := range RequiredServices {
+				if name == disabled {
+					continue
+				}
+				if strings.Contains(err.Error(), name) {
+					t.Errorf("error should not list the enabled service %q: %q", name, err.Error())
+				}
+			}
+		})
 	}
 }
 

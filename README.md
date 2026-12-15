@@ -367,13 +367,17 @@ the platform:
   endpoint and never join
 - `networkservices.googleapis.com` — ingress components
 - `networkmanagement.googleapis.com` — connectivity checks
+- `serviceusage.googleapis.com` — service enablement checks
+- `servicedirectory.googleapis.com` — private endpoint setup and IAM contract
+  permission validation
 
 The corresponding onboarding command is:
 
 ```bash
 gcloud services enable iamcredentials.googleapis.com compute.googleapis.com \
   dns.googleapis.com networkservices.googleapis.com \
-  networkmanagement.googleapis.com --project=$PROJECT_ID
+  networkmanagement.googleapis.com serviceusage.googleapis.com \
+  servicedirectory.googleapis.com --project=$PROJECT_ID
 ```
 
 The check itself needs `serviceusage.googleapis.com` and

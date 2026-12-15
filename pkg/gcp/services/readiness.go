@@ -154,8 +154,21 @@ func (c *Client) CheckReadinessReport(ctx context.Context, opts ...option.Client
 		if errStr != "" && !strings.HasSuffix(errStr, ".") && diag != nil && diag.Fix == "" {
 			errStr += "."
 		}
+		// ErrorInfo can identify Service Usage as disabled in the target
+		// project, even though the failed lookup cannot verify other APIs.
+		// A different or unknown consumer may be the caller's quota project.
+		serviceUsageDisabled := diag != nil && diag.Reason == "SERVICE_DISABLED" &&
+			diag.Service == "serviceusage.googleapis.com" &&
+			(diag.Consumer == "projects/"+c.projectID ||
+				(report.ProjectNumber > 0 && diag.Consumer == fmt.Sprintf("projects/%d", report.ProjectNumber)))
 		for _, name := range RequiredServices {
 			check := readinessCheck(name, "", err)
+			if name == "serviceusage.googleapis.com" && serviceUsageDisabled {
+				check.State = "DISABLED"
+				check.Fix = enableCommand(c.projectID, []string{name})
+				report.Services = append(report.Services, check)
+				continue
+			}
 			check.Status = "WARN"
 			check.Passed = true
 			check.Detail = "We couldn't verify whether '" + name + "' is enabled - Service Usage API unavailable: " + errStr + "\n\nThis doesn't mean it's disabled. Please verify with your GCP administrator that the required APIs are enabled."

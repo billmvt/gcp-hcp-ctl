@@ -68,7 +68,7 @@ esac
 				var out, stderr bytes.Buffer
 				root.SetOut(&out)
 				root.SetErr(&stderr)
-				args := []string{"platformrole", verb, "--api-endpoint", endpoint, "--config", filepath.Join(dir, "missing.yaml"), "--output", "json", "--v=" + strconv.Itoa(level)}
+				args := []string{"platformrole", verb, "--api-endpoint", endpoint, "--config", emptyConfigFile(t), "--output", "json", "--v=" + strconv.Itoa(level)}
 				if verb == "get" {
 					args = append(args, "reader")
 				}
@@ -124,7 +124,7 @@ func TestPlatformRoleInvalidEndpointDiagnostic(t *testing.T) {
 					}
 					t.Cleanup(func() { os.Args, os.Stderr = previousArgs, previousStderr; r.Close(); w.Close() })
 					os.Stderr = w
-					os.Args = []string{"osd", "platformrole", verb, "--api-endpoint", tc.endpoint, "--config", filepath.Join(dir, "missing.yaml"), "--v=" + strconv.Itoa(level)}
+					os.Args = []string{"osd", "platformrole", verb, "--api-endpoint", tc.endpoint, "--config", emptyConfigFile(t), "--v=" + strconv.Itoa(level)}
 					if verb == "get" {
 						os.Args = append(os.Args, "reader")
 					}

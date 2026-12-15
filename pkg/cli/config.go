@@ -25,16 +25,11 @@ create or update config files.`,
 				cfgPath = config.DefaultConfigPath()
 			}
 
+			// Show the header only when the file exists; loadConfig already
+			// warned on stderr for a missing explicit --config path.
 			if cfgPath != "" {
-				if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
-					if *configPath != "" {
-						if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Warning: config file %s does not exist.\n", cfgPath); err != nil {
-							return err
-						}
-					}
+				if _, err := os.Stat(cfgPath); err != nil {
 					cfgPath = ""
-				} else if err != nil {
-					return fmt.Errorf("checking config file %s: %w", cfgPath, err)
 				}
 			}
 

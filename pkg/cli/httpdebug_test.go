@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -71,7 +70,7 @@ func TestVerbosityPlatformCommand(t *testing.T) {
 			var out, stderr bytes.Buffer
 			root.SetOut(&out)
 			root.SetErr(&stderr)
-			root.SetArgs([]string{"role", "list", "--config", filepath.Join(t.TempDir(), "missing.yaml"), "--project", "customer", "--api-endpoint", server.URL, "--output", "json", "--v=" + strconv.Itoa(tc.level)})
+			root.SetArgs([]string{"role", "list", "--config", emptyConfigFile(t), "--project", "customer", "--api-endpoint", server.URL, "--output", "json", "--v=" + strconv.Itoa(tc.level)})
 			checkKlog := unchangedKlog(t)
 			err = root.ExecuteContext(access.WithClient(context.Background(), client))
 			checkKlog()
@@ -173,7 +172,7 @@ func TestVerbosityRoleBindingCreate(t *testing.T) {
 					var out, stderr bytes.Buffer
 					root.SetOut(&out)
 					root.SetErr(&stderr)
-					root.SetArgs([]string{"rolebinding", "create", "test-rb", "--subject=mickeymouse@example.com", "--platform-role=cluster-admin", `--condition=name In ["demo*"]`, "--project=customer", "--api-endpoint=" + server.URL, "--config", filepath.Join(t.TempDir(), "missing.yaml"), "--output=" + format, "--v=" + strconv.Itoa(level)})
+					root.SetArgs([]string{"rolebinding", "create", "test-rb", "--subject=mickeymouse@example.com", "--platform-role=cluster-admin", `--condition=name In ["demo*"]`, "--project=customer", "--api-endpoint=" + server.URL, "--config", emptyConfigFile(t), "--output=" + format, "--v=" + strconv.Itoa(level)})
 					checkKlog := unchangedKlog(t)
 					err = root.ExecuteContext(access.WithClient(context.Background(), client))
 					checkKlog()

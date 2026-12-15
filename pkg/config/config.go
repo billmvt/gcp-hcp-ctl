@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -143,6 +144,19 @@ func Load(path string) (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+// WarnIfMissing writes a warning to w when an explicitly selected config file
+// does not exist. Loading tolerates a missing file — settings fall back to
+// flags, environment variables, and defaults — so a typo'd path would
+// otherwise go unnoticed. An empty path (the optional default) stays silent.
+func WarnIfMissing(path string, w io.Writer) {
+	if path == "" {
+		return
+	}
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		fmt.Fprintf(w, "Warning: config file %s does not exist.\n", path)
+	}
 }
 
 // FromEnvironment reads the supported CLI environment variables. OSD_*

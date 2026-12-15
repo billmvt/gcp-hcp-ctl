@@ -115,6 +115,7 @@ Configuration priority: CLI flags > environment variables > config file (~/.osd/
 // themselves (via discovery.Resolver.Region) so unrelated commands make no
 // network call.
 func loadConfig(cmd *cobra.Command, configPath string, cfg *config.Config) error {
+	config.WarnIfMissing(configPath, cmd.ErrOrStderr())
 	file, err := config.Load(configPath)
 	if err != nil {
 		return err

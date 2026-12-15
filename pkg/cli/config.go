@@ -13,7 +13,12 @@ func newConfigCmd(effective *config.Config, configPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Display the CLI configuration",
-		Long:  "Display the CLI configuration from the config file, or use environment variables if the file is not found.",
+		Long: `Display the effective CLI configuration after merging CLI flags,
+environment variables, and the optional config file (~/.osd/config.yaml),
+in that priority. The config file's path is shown above the settings when
+it exists; a missing default file is silent, and a missing file given
+explicitly with --config prints a warning to stderr. The command does not
+create or update config files.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfgPath := *configPath
 			if cfgPath == "" {

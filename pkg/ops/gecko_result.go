@@ -56,7 +56,7 @@ func geckoFailureCode(payload string, request map[string]interface{}) string {
 		return fallback
 	}
 	switch code {
-	case "invalid_argument", "permission_denied", "not_found", "conflict", "unavailable", "outcome_unknown", "internal":
+	case "invalid_argument", "permission_denied", "not_found", "conflict", "unavailable", "outcome_unknown", "internal", "force_required":
 		return code
 	}
 	return fallback
@@ -78,7 +78,16 @@ func validateGeckoResult(data map[string]interface{}, namespace, name string, de
 		return invalid
 	}
 	if deleting {
-		if !exactGeckoKeys(data, "status", "resource_type", "project_namespace", "name", "deletion_state") || data["name"] != name || (data["deletion_state"] != "accepted" && data["deletion_state"] != "pending") {
+		// New workflows include a null or fixed follower-risk note. Accept the
+		// earlier five-field acknowledgement too; never print arbitrary prose.
+		if note, present := data["note"]; present {
+			if !exactGeckoKeys(data, "status", "resource_type", "project_namespace", "name", "deletion_state", "note") || (note != nil && note != geckoFollowerDeleteNote) {
+				return invalid
+			}
+		} else if !exactGeckoKeys(data, "status", "resource_type", "project_namespace", "name", "deletion_state") {
+			return invalid
+		}
+		if data["name"] != name || (data["deletion_state"] != "accepted" && data["deletion_state"] != "pending") {
 			return invalid
 		}
 		return nil

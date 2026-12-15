@@ -116,7 +116,7 @@ func TestGeckoValidationBeforeClients(t *testing.T) {
 		{"rolebindings", "x", "--project-namespace", "valid", "--timeout", "0s"}, {"rolebindings", "x", "--project-namespace", "valid", "--timeout", "-1s"},
 		{"rolebindings", "x", "--project-namespace", "valid", "-o", "xml"}, {"rolebindings", "x", "--project-namespace", "valid", "-n", "native"},
 		{"rolebindings", "x", "--project-namespace", "valid", "--all"}, {"rolebindings", "x", "--project-namespace", "valid", "--selector", "x=y"},
-		{"rolebindings", "x", "--project-namespace", "valid", "--force"}, {"rolebindings", "x", "--project-namespace", "valid", "--reason", "incident"},
+		{"rolebindings", "x", "--project-namespace", "valid", "--force=maybe"}, {"rolebindings", "x", "--project-namespace", "valid", "--reason", "incident"},
 	}
 	for _, deleting := range []bool{false, true} {
 		for i, args := range cases {

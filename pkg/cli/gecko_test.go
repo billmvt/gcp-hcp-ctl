@@ -39,10 +39,13 @@ func TestGeckoRegistrationHelpAndValidation(t *testing.T) {
 			if strings.Contains(out.String(), "gcphcpctl") {
 				t.Fatal("Gecko help retains the old binary name")
 			}
+			if (verb == "gecko-delete") != strings.Contains(out.String(), "--force") {
+				t.Fatal("force flag must be delete-local")
+			}
 			if (verb == "gecko-delete") != strings.Contains(out.String(), "--pam-entitlement") {
 				t.Fatal("PAM flag must be delete-local")
 			}
-			for _, forbidden := range []string{"--reason", "--pam-duration", "--namespace", "--selector", "--force", "--all"} {
+			for _, forbidden := range []string{"--reason", "--pam-duration", "--namespace", "--selector", "--all"} {
 				if strings.Contains(out.String(), forbidden) {
 					t.Fatalf("unexpected flag %s", forbidden)
 				}

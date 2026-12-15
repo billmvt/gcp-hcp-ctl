@@ -40,6 +40,7 @@ func defaultGeckoDeps() geckoDeps {
 
 const geckoEntitlement = "gecko-workflows-invoker"
 const geckoListNote = "Results are limited to 20 items; more results exist."
+const geckoFollowerDeleteNote = "Local follower deletion only; replication may recreate this resource."
 
 var geckoContextID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]*$`)
 var geckoProjectNumber = regexp.MustCompile(`^[1-9][0-9]*$`)
@@ -76,6 +77,7 @@ func newGeckoDeleteCmd() *cobra.Command { return newGeckoCmd(true, defaultGeckoD
 
 func newGeckoCmd(deleting bool, deps geckoDeps) *cobra.Command {
 	var namespace, entitlement string
+	var force bool
 	var timeout time.Duration
 	verb, positional, short := "get", "[name]", "Read Gecko resources via a regional Cloud Workflow"
 	if deleting {
@@ -87,7 +89,9 @@ Currently supported resource types: rolebindings.
 No direct API transport or automatic cross-region fallback is used.`
 	if deleting {
 		long += `
-Deletion must use the configured write/leader region and only acknowledges
+Replicated resources normally require the configured write/leader region.
+--force acknowledges local follower deletion; replication may recreate the resource.
+It does not bypass PAM, validation or Kubernetes finalizers. Deletion acknowledges
 acceptance or pending deletion, not confirmed disappearance. There is no pre-read
 or automatic resubmission. An already active PAM grant must be obtained separately
 with ops pam request; this command never requests access, prompts, reads stdin,
@@ -146,6 +150,11 @@ observed regional state, not guaranteed globally fresh authorization.`
 				name = args[1]
 				request["name"] = name
 			}
+			// Omit the optional key unless explicitly selected, retaining
+			// compatibility with older workflow request contracts.
+			if deleting && cmd.Flags().Changed("force") {
+				request["force"] = force
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 			defer cancel()
 			if deleting {
@@ -186,7 +195,11 @@ observed regional state, not guaranteed globally fresh authorization.`
 				return geckoExecutionError("workflow returned a mismatched execution; outcome unknown", reference)
 			}
 			if result.State != "SUCCEEDED" {
-				return geckoExecutionError("workflow failed: "+geckoFailureCode(result.ErrorPayload, request), reference)
+				code := geckoFailureCode(result.ErrorPayload, request)
+				if deleting && code == "force_required" {
+					return geckoExecutionError("workflow rejected deletion: force_required; use --force only to acknowledge follower-local deletion and possible recreation", reference)
+				}
+				return geckoExecutionError("workflow failed: "+code, reference)
 			}
 			if err := validateGeckoResult(result.Result, namespace, name, deleting); err != nil {
 				return geckoExecutionError("invalid workflow result; outcome unknown", reference)
@@ -201,6 +214,7 @@ observed regional state, not guaranteed globally fresh authorization.`
 	cmd.Flags().DurationVar(&timeout, "timeout", 2*time.Minute, "Maximum verification and execution wait (not workflow cancellation)")
 	if deleting {
 		cmd.Flags().StringVar(&entitlement, "pam-entitlement", "", "Pre-existing grant entitlement; explicit selection disables fallback")
+		cmd.Flags().BoolVar(&force, "force", false, "Acknowledge local follower deletion and possible recreation by replication; does not bypass PAM, validation or finalizers")
 	}
 	return cmd
 }
@@ -265,8 +279,14 @@ func printGeckoResult(w io.Writer, format string, data map[string]interface{}, d
 		return output.PrintResourceYAML(w, data)
 	}
 	if deleting {
-		_, err := fmt.Fprintf(w, "Deletion %s: rolebindings/%s (project namespace: %s); disappearance is not confirmed.\n", data["deletion_state"], data["name"], data["project_namespace"])
-		return err
+		if _, err := fmt.Fprintf(w, "Deletion %s: rolebindings/%s (project namespace: %s); disappearance is not confirmed.\n", data["deletion_state"], data["name"], data["project_namespace"]); err != nil {
+			return err
+		}
+		if note, ok := data["note"].(string); ok {
+			_, err := fmt.Fprintln(w, note)
+			return err
+		}
+		return nil
 	}
 	// Buffer the existing table helper so even its empty-list path (which ignores
 	// writer errors) is followed by one checked write to the command's writer.

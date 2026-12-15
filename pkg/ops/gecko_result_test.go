@@ -100,7 +100,7 @@ func TestGeckoResultRejectsMalformedBeforeFormatting(t *testing.T) {
 }
 func TestGeckoFailurePayload(t *testing.T) {
 	request := map[string]interface{}{"resource_type": "rolebindings", "project_namespace": "kube-customer", "name": "binding"}
-	for _, code := range []string{"invalid_argument", "permission_denied", "not_found", "conflict", "unavailable", "outcome_unknown", "internal"} {
+	for _, code := range []string{"invalid_argument", "permission_denied", "not_found", "conflict", "unavailable", "outcome_unknown", "internal", "force_required"} {
 		for _, payload := range []string{fmt.Sprintf(`{"code":%q}`, code), fmt.Sprintf(`{"code":%q,"resource_type":"rolebindings","project_namespace":"kube-customer","name":"binding"}`, code)} {
 			if got := geckoFailureCode(payload, request); got != code {
 				t.Fatalf("%s => %s", payload, got)
@@ -126,7 +126,7 @@ func TestGeckoReadHasNoPAMOrNativeFlags(t *testing.T) {
 			t.Fatalf("read exposes %s", name)
 		}
 	}
-	for _, name := range []string{"reason", "pam-duration", "namespace", "selector", "all", "force", "grace-period"} {
+	for _, name := range []string{"reason", "pam-duration", "namespace", "selector", "all", "grace-period"} {
 		if del.Flags().Lookup(name) != nil {
 			t.Fatalf("delete exposes %s", name)
 		}

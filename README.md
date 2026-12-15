@@ -777,7 +777,7 @@ local connection to the cluster.
 
 ```text
 osd ops gecko-get <resource-type> [name] --project-namespace NAMESPACE
-osd ops gecko-delete <resource-type> <name> --project-namespace NAMESPACE
+osd ops gecko-delete <resource-type> <name> --project-namespace NAMESPACE [--force]
 ```
 
 **Currently supported resource types:** `rolebindings`. Other resource types and
@@ -798,6 +798,11 @@ osd ops gecko-get rolebindings BINDING --project INFRA_PROJECT --region REGION \
 # Obtain PAM approval separately with osd ops pam request, then delete by name.
 osd ops gecko-delete rolebindings BINDING --project INFRA_PROJECT --region WRITE_REGION \
   --project-namespace CUSTOMER_NAMESPACE
+
+# Explicitly acknowledge follower-local deletion and possible recreation.
+# PAM access is still required; this is not Kubernetes force deletion.
+osd ops gecko-delete rolebindings BINDING --project INFRA_PROJECT --region FOLLOWER_REGION \
+  --project-namespace CUSTOMER_NAMESPACE --force
 ```
 
 #### Read behavior and output
@@ -830,11 +835,27 @@ command. Missing access prints a separate `osd ops pam request` hint; the delete
 command never prompts, reads stdin, requests/renews a grant or waits for approval.
 Server IAM remains authoritative if access expires or is revoked after checking.
 
-Use the configured write/leader region for deletion. There is one execution and
-no preliminary read, object-deletion polling, automatic resubmission or
-cross-region fallback. `accepted`/`pending` acknowledge request acceptance, **not
-confirmed disappearance**; an absent target fails. Collection deletion, force
-and version-precondition flags are not supported.
+By default, use the configured write/leader region for replicated resources.
+When replication is enabled and the supported resource is in the workflow's
+replicated-resource set, deletion in a follower requires an explicit `--force`
+acknowledgement. Leader-region, replication-disabled and supported non-replicated
+resource deletions follow normal authorization. The workflow enforces this policy;
+the CLI does not discover leadership or silently redirect to another region.
+
+`--force` means **local follower deletion only**: replication may recreate the
+resource. It does not bypass PAM, validation, Kubernetes finalizers or unknown
+mutation outcomes. It is DELETE-only, defaults to false, and is sent as a boolean
+workflow argument when explicitly supplied (`--force=false` does not override the
+guard). The CLI never adds it automatically after a refusal. A `force_required`
+workflow failure returns a sanitized acknowledgement hint and a nonzero exit.
+
+There is one execution and no preliminary read, object-deletion polling,
+automatic resubmission or cross-region fallback. `accepted`/`pending` acknowledge
+request acceptance, **not confirmed disappearance**; an absent target fails.
+New workflows include a null or fixed follower-risk `note` in acknowledgements;
+text displays that note and JSON/YAML preserve it. Older five-field
+acknowledgements remain supported. Collection deletion, grace-period and
+version-precondition flags are not supported.
 
 #### Validation, execution and deployment
 

@@ -261,12 +261,15 @@ osd iam destroy <infra-id>
 platform API whether a Cluster with this infra ID still exists in the project,
 live or deleting, and refuses while one does (exit `2`, even with `--yes`).
 The refusal names the cluster and, if it is deleting, its deletion progress.
-The check reaches the platform API through endpoint discovery, so it needs a
-region (`--region`, `OSD_REGION` or `region` in config; the environment
-defaults to production), and it only sees clusters in that region. It fails closed: when the check
-cannot run (no endpoint, an authentication or list error), destroy refuses.
-`--skip-cluster-check` skips it, for when the platform API is unavailable and
-you have confirmed the cluster is gone; destroy then prints a warning.
+Without an explicit platform API endpoint, the check finds one through
+endpoint discovery, so it needs a region (`--region`, `OSD_REGION` or
+`region` in config; the environment defaults to production) and only sees
+clusters in that region. With an explicit endpoint (`--api-endpoint`,
+`OSD_API_ENDPOINT` or `api_endpoint` in config), no region is needed. The
+check fails closed: when it cannot run (no endpoint, an authentication or list
+error), destroy refuses. `--skip-cluster-check` skips it, for when the
+platform API is unavailable and you have confirmed the cluster is gone;
+destroy then prints a warning.
 
 Discovery is CR-less by design (see step 5): the installation is discovered
 from the infra ID alone: every custom role, component service account,

@@ -254,7 +254,7 @@ step 6. `iam destroy` enforces this (see step 6).
 ### 6. `iam destroy` — tear the installation's IAM down
 
 ```bash
-osd iam destroy <infra-id> --region <region>
+osd iam destroy <infra-id>
 ```
 
 **Cluster check.** Before discovering anything or prompting, destroy asks the

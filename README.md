@@ -410,8 +410,8 @@ osd iam verify <cluster-name>
 osd iam update <cluster-name> --version 5.1.0-ec.4
 
 # Destroy IAM infrastructure for a cluster (once the cluster is gone)
-osd iam destroy <infra-id> --region <region>
-osd iam destroy <infra-id> --region <region> --yes    # skip confirmation prompt
+osd iam destroy <infra-id>
+osd iam destroy <infra-id> --yes    # skip confirmation prompt
 ```
 
 `iam verify` is read-only and takes the cluster as the authority: the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -14,6 +15,9 @@ import (
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/workflows"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/output"
 	"github.com/spf13/cobra"
+	"google.golang.org/api/option"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type geckoWorkflow interface {
@@ -33,9 +37,22 @@ type geckoDeps struct {
 
 func defaultGeckoDeps() geckoDeps {
 	return geckoDeps{
-		workflow: func(ctx context.Context, p, r string) (geckoWorkflow, error) { return workflows.NewClient(ctx, p, r) },
-		grants:   func(ctx context.Context, p string) (geckoGrantReader, error) { return pampkg.NewClient(ctx, p) }, now: time.Now,
+		workflow: func(ctx context.Context, p, r string) (geckoWorkflow, error) {
+			return newGeckoWorkflowClient(ctx, p, r)
+		},
+		grants: func(ctx context.Context, p string) (geckoGrantReader, error) { return newGeckoGrantReader(ctx, p) }, now: time.Now,
 	}
+}
+
+// SDK payload logging bypasses command output validation and --v. Override its
+// environment-based logger only for Gecko, including the PAM preflight. Options
+// permit credential-free SDK tests; the safe logger is deliberately applied last.
+func newGeckoWorkflowClient(ctx context.Context, project, region string, opts ...option.ClientOption) (*workflows.Client, error) {
+	return workflows.NewClient(ctx, project, region, append(opts, option.WithLogger(slog.New(slog.DiscardHandler)))...)
+}
+
+func newGeckoGrantReader(ctx context.Context, project string, opts ...option.ClientOption) (*pampkg.Client, error) {
+	return pampkg.NewClient(ctx, project, append(opts, option.WithLogger(slog.New(slog.DiscardHandler)))...)
 }
 
 const geckoEntitlement = "gecko-workflows-invoker"
@@ -119,13 +136,22 @@ observed regional state, not guaranteed globally fresh authorization.`
 			}
 			return nil
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			if !geckoSegment(namespace) {
 				return fmt.Errorf("--project-namespace is required and must be a canonical path segment")
 			}
-			project, _ := cmd.Flags().GetString("project")
-			region, _ := cmd.Flags().GetString("region")
-			format, _ := cmd.Flags().GetString("output")
+			project, err := cmd.Flags().GetString("project")
+			if err != nil {
+				return fmt.Errorf("cannot read --project configuration")
+			}
+			region, err := cmd.Flags().GetString("region")
+			if err != nil {
+				return fmt.Errorf("cannot read --region configuration")
+			}
+			format, err := cmd.Flags().GetString("output")
+			if err != nil {
+				return fmt.Errorf("cannot read --output configuration")
+			}
 			if !geckoContextID.MatchString(project) || !geckoContextID.MatchString(region) {
 				return fmt.Errorf("valid --project and --region are required")
 			}
@@ -157,13 +183,14 @@ observed regional state, not guaranteed globally fresh authorization.`
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 			defer cancel()
+			var reference string
 			if deleting {
 				reader, err := deps.grants(ctx, project)
 				if err != nil {
 					return fmt.Errorf("PAM client initialization failed")
 				}
-				defer reader.Close()
-				if err := checkGeckoGrant(ctx, reader, selected, project, region, explicit, deps.now); err != nil {
+				defer geckoCleanup(cmd.ErrOrStderr(), reader.Close, &runErr, &reference)
+				if err := checkGeckoGrant(ctx, reader, selected, project, region, geckoPAMCommand(cmd), explicit, deps.now); err != nil {
 					return err
 				}
 			}
@@ -171,12 +198,12 @@ observed regional state, not guaranteed globally fresh authorization.`
 			if err != nil {
 				return fmt.Errorf("workflow client initialization failed")
 			}
-			defer client.Close()
+			defer geckoCleanup(cmd.ErrOrStderr(), client.Close, &runErr, &reference)
 			workflow := "gecko-" + verb
 			execution, err := client.Execute(ctx, workflow, request)
-			reference := geckoExecutionReference(execution, project, region, workflow)
+			reference = geckoExecutionReference(execution, project, region, workflow)
 			if err != nil {
-				return geckoExecutionError("submission outcome unknown; inspect executions before another explicit attempt", reference)
+				return geckoSubmissionError(err, reference)
 			}
 			if reference == "" {
 				return fmt.Errorf("workflow returned no valid execution reference; outcome unknown")
@@ -194,14 +221,22 @@ observed regional state, not guaranteed globally fresh authorization.`
 			if result.Name != "" && result.Name != execution {
 				return geckoExecutionError("workflow returned a mismatched execution; outcome unknown", reference)
 			}
-			if result.State != "SUCCEEDED" {
+			switch result.State {
+			case "SUCCEEDED":
+			case "FAILED":
 				code := geckoFailureCode(result.ErrorPayload, request)
 				if deleting && code == "force_required" {
-					return geckoExecutionError("workflow rejected deletion: force_required; use --force only to acknowledge follower-local deletion and possible recreation", reference)
+					return geckoExecutionError("deletion rejected (force_required): this is a follower region; run against the configured leader region, or use --force to delete only in this region; replication may recreate the resource", reference)
 				}
 				return geckoExecutionError("workflow failed: "+code, reference)
+			case "CANCELLED":
+				return geckoExecutionError("workflow execution cancelled; prior operations may have taken effect; inspect execution before another explicit attempt", reference)
+			case "UNAVAILABLE":
+				return geckoExecutionError("workflow execution data unavailable; outcome unknown; inspect execution before another explicit attempt", reference)
+			default:
+				return geckoExecutionError("workflow completion could not be established; outcome unknown; inspect execution before another explicit attempt", reference)
 			}
-			if err := validateGeckoResult(result.Result, namespace, name, deleting); err != nil {
+			if err := validateGeckoResult(result.Result, namespace, name, deleting, request["force"] == true); err != nil {
 				return geckoExecutionError("invalid workflow result; outcome unknown", reference)
 			}
 			if err := printGeckoResult(cmd.OutOrStdout(), format, result.Result, deleting); err != nil {
@@ -218,7 +253,7 @@ observed regional state, not guaranteed globally fresh authorization.`
 	}
 	return cmd
 }
-func checkGeckoGrant(ctx context.Context, r geckoGrantReader, selected, project, region string, explicit bool, now func() time.Time) error {
+func checkGeckoGrant(ctx context.Context, r geckoGrantReader, selected, project, region, pamCommand string, explicit bool, now func() time.Time) error {
 	choices := []string{selected}
 	if !explicit {
 		choices = append(choices, "projects/"+project+"/locations/global/entitlements/workflows-invoker")
@@ -226,13 +261,50 @@ func checkGeckoGrant(ctx context.Context, r geckoGrantReader, selected, project,
 	for _, choice := range choices {
 		active, err := r.HasActiveOwnGrant(ctx, choice, now)
 		if err != nil {
-			return fmt.Errorf("PAM lookup or expiry verification failed; inspect grants with ops pam status before retrying; access was not requested")
+			return fmt.Errorf("PAM lookup or expiry verification failed; inspect grants with %s list --mine --entitlement %s --project %s --region %s before retrying; access was not requested", pamCommand, choice, project, region)
 		}
 		if active {
 			return nil
 		}
 	}
-	return fmt.Errorf("no acceptable active PAM grant; request access separately:\n  osd ops pam request %s --project %s --region %s --reason \"incident and intended customer scope\"", selected, project, region)
+	return fmt.Errorf("no acceptable active PAM grant; request access separately:\n  %s request %s --project %s --region %s --reason \"incident and intended customer scope\"", pamCommand, selected, project, region)
+}
+
+func geckoPAMCommand(cmd *cobra.Command) string {
+	if parent := cmd.Parent(); parent != nil {
+		return parent.CommandPath() + " pam"
+	}
+	return "osd ops pam"
+}
+
+// Cleanup warnings must neither replace an operation failure nor turn an
+// acknowledged DELETE into a failure inviting resubmission. A failed warning
+// write is an output error, with any known execution reference retained.
+func geckoCleanup(w io.Writer, closeClient func() error, runErr *error, reference *string) {
+	if err := closeClient(); err == nil {
+		return
+	}
+	if _, err := fmt.Fprintln(geckoCheckedWriter{w}, "Warning: client cleanup failed; operation outcome unchanged; do not resubmit solely because of this warning."); err != nil && *runErr == nil {
+		*runErr = geckoExecutionError("could not write client cleanup warning; operation outcome unchanged; do not resubmit solely because of this warning", *reference)
+	}
+}
+
+func geckoSubmissionError(err error, reference string) error {
+	// A known execution reference makes a rejection classification unsafe even
+	// if a contradictory error accompanies it. Never classify raw message text.
+	if reference == "" {
+		switch status.Code(err) {
+		case codes.PermissionDenied:
+			return fmt.Errorf("workflow submission rejected: permission_denied; check invocation permissions for the selected project and region")
+		case codes.NotFound:
+			return fmt.Errorf("workflow submission rejected: not_found; check workflow deployment and --project/--region")
+		case codes.Unauthenticated:
+			return fmt.Errorf("workflow submission rejected: unauthenticated; check Google Cloud authentication")
+		case codes.InvalidArgument:
+			return fmt.Errorf("workflow submission rejected: invalid_argument; check the workflow request contract")
+		}
+	}
+	return geckoExecutionError("submission outcome unknown; inspect executions before another explicit attempt", reference)
 }
 
 // The authenticated CreateExecution response is authoritative for its resource
@@ -294,9 +366,10 @@ func printGeckoResult(w io.Writer, format string, data map[string]interface{}, d
 	if err := output.PrintResourceTable(&b, data, "rolebindings"); err != nil {
 		return err
 	}
+	text := b.String()
 	if note, ok := data["note"].(string); ok {
-		fmt.Fprintln(&b, note)
+		text += note + "\n"
 	}
-	_, err := io.WriteString(w, b.String())
+	_, err := io.WriteString(w, text)
 	return err
 }

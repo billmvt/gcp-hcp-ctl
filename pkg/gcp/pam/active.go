@@ -63,7 +63,14 @@ func verifyOwnGrants(grants []*pb.Grant, entitlement string, now time.Time) (boo
 			}
 			activated = event.EventTime.AsTime()
 		}
-		if activated.IsZero() || activated.After(now) || g.GetAuditTrail().GetAccessRemoveTime() != nil {
+		// An absent audit trail means access was never granted, not merely that
+		// access has not been removed. Require verifiable evidence of access.
+		trail := g.GetAuditTrail()
+		if trail == nil || trail.AccessGrantTime == nil || trail.AccessGrantTime.CheckValid() != nil {
+			return false, fmt.Errorf("PAM grant access cannot be verified")
+		}
+		granted := trail.AccessGrantTime.AsTime()
+		if granted.IsZero() || granted.After(now) || activated.IsZero() || activated.After(now) || trail.AccessRemoveTime != nil {
 			return false, fmt.Errorf("PAM grant expiry cannot be verified")
 		}
 		if activated.Add(g.RequestedDuration.AsDuration()).After(now) {

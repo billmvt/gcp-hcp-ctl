@@ -9,6 +9,10 @@ import (
 	"unicode/utf8"
 )
 
+// This exact optional workflow message is accepted only for force_required.
+// Diagnostics remain code-driven; never display the payload message itself.
+const geckoForceRequiredMessage = "This workflow is on a follower. Run the delete on the replication leader for a replicated deletion, or retry here with force: true to delete only locally; replication may recreate the RoleBinding."
+
 // Decode only the agreed logical error object, never execution Context/stacks.
 // Reject duplicate keys and trailing JSON as well as unrecognized fields/codes.
 func geckoFailureCode(payload string, request map[string]interface{}) string {
@@ -23,6 +27,7 @@ func geckoFailureCode(payload string, request map[string]interface{}) string {
 	}
 	seen := map[string]bool{}
 	code := ""
+	message := ""
 	for d.More() {
 		tok, err = d.Token()
 		if err != nil {
@@ -41,6 +46,10 @@ func geckoFailureCode(payload string, request map[string]interface{}) string {
 			code = value
 			continue
 		}
+		if key == "message" {
+			message = value
+			continue
+		}
 		if key != "resource_type" && key != "project_namespace" && key != "name" {
 			return fallback
 		}
@@ -53,6 +62,9 @@ func geckoFailureCode(payload string, request map[string]interface{}) string {
 	}
 	var trailing interface{}
 	if d.Decode(&trailing) != io.EOF {
+		return fallback
+	}
+	if seen["message"] && (code != "force_required" || message != geckoForceRequiredMessage) {
 		return fallback
 	}
 	switch code {
@@ -72,7 +84,7 @@ func exactGeckoKeys(data map[string]interface{}, keys ...string) bool {
 	}
 	return true
 }
-func validateGeckoResult(data map[string]interface{}, namespace, name string, deleting bool) error {
+func validateGeckoResult(data map[string]interface{}, namespace, name string, deleting, force bool) error {
 	invalid := fmt.Errorf("invalid Gecko result")
 	if data == nil || data["status"] != "success" || data["resource_type"] != "rolebindings" || data["project_namespace"] != namespace {
 		return invalid
@@ -82,6 +94,9 @@ func validateGeckoResult(data map[string]interface{}, namespace, name string, de
 		// earlier five-field acknowledgement too; never print arbitrary prose.
 		if note, present := data["note"]; present {
 			if !exactGeckoKeys(data, "status", "resource_type", "project_namespace", "name", "deletion_state", "note") || (note != nil && note != geckoFollowerDeleteNote) {
+				return invalid
+			}
+			if note == geckoFollowerDeleteNote && !force {
 				return invalid
 			}
 		} else if !exactGeckoKeys(data, "status", "resource_type", "project_namespace", "name", "deletion_state") {

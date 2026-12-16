@@ -22,6 +22,7 @@ const activeEntitlement = "projects/infra-project/locations/global/entitlements/
 func activeGrant(now time.Time) *pb.Grant {
 	return &pb.Grant{
 		Name: activeEntitlement + "/grants/grant-id", Requester: "caller@example.test", State: pb.Grant_ACTIVE,
+		AuditTrail:        &pb.Grant_AuditTrail{AccessGrantTime: timestamppb.New(now.Add(-time.Second))},
 		RequestedDuration: durationpb.New(time.Minute), Timeline: &pb.Grant_Timeline{Events: []*pb.Grant_Timeline_Event{{EventTime: timestamppb.New(now.Add(-time.Second)), Event: &pb.Grant_Timeline_Event_Activated_{Activated: &pb.Grant_Timeline_Event_Activated{}}}}},
 	}
 }
@@ -49,6 +50,11 @@ func TestVerifyOwnGrantsPreciseExpiry(t *testing.T) {
 		{name: "wrong location", fail: true, change: func(g *pb.Grant) {
 			g.Name = "projects/infra-project/locations/region/entitlements/gecko-workflows-invoker/grants/g"
 		}},
+		{name: "absent audit trail", fail: true, change: func(g *pb.Grant) { g.AuditTrail = nil }},
+		{name: "absent access grant time", fail: true, change: func(g *pb.Grant) { g.AuditTrail.AccessGrantTime = nil }},
+		{name: "invalid access grant time", fail: true, change: func(g *pb.Grant) { g.AuditTrail.AccessGrantTime = &timestamppb.Timestamp{Seconds: 1 << 62} }},
+		{name: "zero access grant time", fail: true, change: func(g *pb.Grant) { g.AuditTrail.AccessGrantTime = timestamppb.New(time.Time{}) }},
+		{name: "future access grant time", fail: true, change: func(g *pb.Grant) { g.AuditTrail.AccessGrantTime = timestamppb.New(now.Add(time.Nanosecond)) }},
 		{name: "no activation", fail: true, change: func(g *pb.Grant) { g.Timeline = nil }},
 		{name: "invalid activation", fail: true, change: func(g *pb.Grant) { g.Timeline.Events[0].EventTime = &timestamppb.Timestamp{Seconds: 1 << 62} }},
 		{name: "missing activation time", fail: true, change: func(g *pb.Grant) { g.Timeline.Events[0].EventTime = nil }},
@@ -60,7 +66,7 @@ func TestVerifyOwnGrantsPreciseExpiry(t *testing.T) {
 		{name: "zero duration", fail: true, change: func(g *pb.Grant) { g.RequestedDuration = durationpb.New(0) }},
 		{name: "overflow duration", fail: true, change: func(g *pb.Grant) { g.RequestedDuration = &durationpb.Duration{Seconds: 315576000000} }},
 		{name: "external modification", fail: true, change: func(g *pb.Grant) { g.ExternallyModified = true }},
-		{name: "access already removed", fail: true, change: func(g *pb.Grant) { g.AuditTrail = &pb.Grant_AuditTrail{AccessRemoveTime: timestamppb.New(now)} }},
+		{name: "access already removed", fail: true, change: func(g *pb.Grant) { g.AuditTrail.AccessRemoveTime = timestamppb.New(now) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

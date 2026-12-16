@@ -26,6 +26,8 @@ type fakeGeckoWorkflow struct {
 	result              *workflows.ExecutionResult
 	executeErr, waitErr error
 	execution           string
+	closeErr            error
+	closes              int
 }
 
 func (f *fakeGeckoWorkflow) Execute(_ context.Context, w string, r map[string]interface{}) (string, error) {
@@ -38,13 +40,15 @@ func (f *fakeGeckoWorkflow) WaitForCompletion(context.Context, string) (*workflo
 	f.waits++
 	return f.result, f.waitErr
 }
-func (f *fakeGeckoWorkflow) Close() error { return nil }
+func (f *fakeGeckoWorkflow) Close() error { f.closes++; return f.closeErr }
 
 type fakeGeckoGrants struct {
-	choices []string
-	active  []bool
-	errs    []error
-	times   []time.Time
+	choices  []string
+	active   []bool
+	errs     []error
+	times    []time.Time
+	closeErr error
+	closes   int
 }
 
 func (f *fakeGeckoGrants) HasActiveOwnGrant(_ context.Context, e string, now func() time.Time) (bool, error) {
@@ -56,7 +60,7 @@ func (f *fakeGeckoGrants) HasActiveOwnGrant(_ context.Context, e string, now fun
 	}
 	return i < len(f.active) && f.active[i], nil
 }
-func (f *fakeGeckoGrants) Close() error { return nil }
+func (f *fakeGeckoGrants) Close() error { f.closes++; return f.closeErr }
 func geckoAck(state string) map[string]interface{} {
 	return map[string]interface{}{"status": "success", "resource_type": "rolebindings", "project_namespace": "kube-customer", "name": "service-admin-rb", "deletion_state": state}
 }
@@ -526,7 +530,10 @@ func (w *shortGeckoWriter) Write(p []byte) (int, error) {
 	if n > 3 {
 		n = 3
 	}
-	w.partial.Write(p[:n])
+	written, err := w.partial.Write(p[:n])
+	if err != nil {
+		return written, err
+	}
 	if w.withError {
 		return n, io.ErrClosedPipe
 	}

@@ -120,12 +120,16 @@ func TestGeckoForceCannotBypassPAM(t *testing.T) {
 
 func TestGeckoForceRequiredDoesNotAutomaticallyResubmit(t *testing.T) {
 	for _, format := range []string{"text", "json", "yaml"} {
-		for _, validPayload := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%s/valid-payload=%v", format, validPayload), func(t *testing.T) {
-				payload := `{"code":"force_required"}`
-				if !validPayload {
-					payload = `{"code":"force_required","message":"private connector context"}`
-				}
+		for _, tc := range []struct {
+			name, payload string
+			valid         bool
+		}{
+			{"legacy", `{"code":"force_required"}`, true},
+			{"fixed message", fmt.Sprintf(`{"code":"force_required","message":%q}`, geckoForceRequiredMessage), true},
+			{"unsafe message", `{"code":"force_required","message":"private connector context"}`, false},
+		} {
+			t.Run(format+"/"+tc.name, func(t *testing.T) {
+				payload, validPayload := tc.payload, tc.valid
 				wf := &fakeGeckoWorkflow{execution: testGeckoExecution, result: &workflows.ExecutionResult{State: "FAILED", ErrorPayload: payload, Error: "private connector context"}}
 				cmd, out, _, _ := geckoHarness(true, wf, &fakeGeckoGrants{active: []bool{true}})
 				err := runGecko(cmd, "rolebindings", "service-admin-rb", "--project-namespace", "kube-customer", "-o", format)

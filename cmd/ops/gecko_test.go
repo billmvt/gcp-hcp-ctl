@@ -9,6 +9,7 @@ import (
 )
 
 func TestGeckoRegistrationHelpAndValidation(t *testing.T) {
+	t.Setenv("OSD_UPDATE_CHECK", "false")
 	t.Setenv("OSD_PROJECT", "")
 	t.Setenv("OSD_REGION", "")
 	t.Setenv("OSD_VERBOSITY", "0")

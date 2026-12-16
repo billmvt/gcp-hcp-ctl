@@ -866,12 +866,22 @@ provide structural safety, not a complete Gecko API syntax/length guarantee.
 No DNS or native reserved-prefix restriction is inferred.
 
 The default `--timeout 2m` bounds local verification/waiting, not workflow
-cancellation. After timeout or ambiguous failure, inspect the real execution
-reference on stderr before another explicit attempt. Do not infer non-deletion
-from a lost response.
+cancellation. After timeout or ambiguous failure, inspect the execution reference
+on stderr when one is available. If no reference was returned, inspect recent
+executions of the selected workflow in that infrastructure project/region (for
+example, `osd ops wf list gecko-delete --project INFRA_PROJECT --region REGION`)
+to establish the submission outcome before another explicit attempt. Do not infer
+non-deletion or blindly resubmit because a response or execution ID was lost.
+Definitive submission rejections report fixed authentication, invocation-permission,
+workflow-deployment or request-contract guidance instead of an unknown outcome.
+Cancelled executions are reported explicitly; cancellation does not establish
+that previous operations were reversed. Unavailable or unrecognized execution
+states retain unknown-outcome guidance and any known execution reference.
 
 Successful text/JSON/YAML results go to stdout; execution references and sanitized
-human-readable errors/PAM hints go to stderr. Failures are nonzero in every mode;
+human-readable errors/PAM hints go to stderr. Gecko SDK clients suppress raw RPC
+payload logging even when `GOOGLE_SDK_GO_LOGGING_LEVEL=debug`; other commands keep
+their existing SDK logging behavior. Failures are nonzero in every mode;
 failures detected before formatting leave stdout empty. Writer failures may leave
 partial output, so always check exit status. The standalone `osd-ops` binary
 registers the same commands without the `ops` prefix.

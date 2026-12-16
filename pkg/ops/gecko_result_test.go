@@ -232,3 +232,40 @@ func TestGeckoCreationTimestampCompatibilityAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestGeckoForceRequiredMessageContract(t *testing.T) {
+	request := map[string]interface{}{"resource_type": "rolebindings", "project_namespace": "kube-customer", "name": "binding"}
+	message := fmt.Sprintf("%q", geckoForceRequiredMessage)
+	for _, tc := range []struct {
+		name, payload string
+		valid         bool
+	}{
+		{"legacy", `{"code":"force_required"}`, true},
+		{"fixed", `{"code":"force_required","message":` + message + `}`, true},
+		{"message first", `{"message":` + message + `,"code":"force_required"}`, true},
+		{"matching target", `{"code":"force_required","message":` + message + `,"resource_type":"rolebindings","project_namespace":"kube-customer","name":"binding"}`, true},
+		{"arbitrary", `{"code":"force_required","message":"private connector context"}`, false},
+		{"altered", `{"code":"force_required","message":` + fmt.Sprintf("%q", geckoForceRequiredMessage+" ") + `}`, false},
+		{"wrong code", `{"code":"not_found","message":` + message + `}`, false},
+		{"missing code", `{"message":` + message + `}`, false},
+		{"null", `{"code":"force_required","message":null}`, false},
+		{"number", `{"code":"force_required","message":1}`, false},
+		{"object", `{"code":"force_required","message":{}}`, false},
+		{"duplicate", `{"code":"force_required","message":` + message + `,"message":` + message + `}`, false},
+		{"unknown field", `{"code":"force_required","message":` + message + `,"detail":"private"}`, false},
+		{"wrong target", `{"code":"force_required","message":` + message + `,"name":"other"}`, false},
+		{"trailing", `{"code":"force_required","message":` + message + `} {}`, false},
+		{"oversized", strings.Repeat(" ", 4097) + `{"code":"force_required","message":` + message + `}`, false},
+		{"invalid utf8", `{"code":"force_required","message":` + message + `}` + string([]byte{0xff}), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := "unverified_error"
+			if tc.valid {
+				want = "force_required"
+			}
+			if got := geckoFailureCode(tc.payload, request); got != want {
+				t.Fatalf("got %s, want %s", got, want)
+			}
+		})
+	}
+}

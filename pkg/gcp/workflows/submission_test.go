@@ -43,6 +43,12 @@ func (s *submissionServer) CreateExecution(ctx context.Context, r *pb.CreateExec
 	switch s.mode {
 	case "unavailable":
 		return nil, status.Error(codes.Unavailable, "response lost after recording initial submission")
+	case "server-deadline":
+		return nil, status.Error(codes.DeadlineExceeded, "response lost while caller deadline remains open")
+	case "permission-denied":
+		return nil, status.Error(codes.PermissionDenied, "private rejection detail")
+	case "not-found":
+		return nil, status.Error(codes.NotFound, "private rejection detail")
 	case "timeout":
 		<-ctx.Done()
 		return nil, status.Error(codes.DeadlineExceeded, "response lost after recording initial submission")
@@ -82,17 +88,23 @@ func submissionClient(t *testing.T, service *submissionServer) *Client {
 	return &Client{Project: "infra-project", Region: "us-central1", execClient: sdk}
 }
 func TestExecuteNoAutomaticResubmissionAfterAmbiguousResponse(t *testing.T) {
-	for _, mode := range []string{"unavailable", "timeout"} {
+	for _, mode := range []string{"unavailable", "timeout", "server-deadline"} {
 		t.Run(mode, func(t *testing.T) {
 			service := &submissionServer{t: t, mode: mode}
 			client := submissionClient(t, service)
 			for invocation := int32(1); invocation <= 2; invocation++ {
 				duration := time.Second
+				if mode == "server-deadline" {
+					duration = 5 * time.Second
+				}
 				if mode == "timeout" {
 					duration = 200 * time.Millisecond
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), duration)
 				name, err := client.Execute(ctx, "gecko-delete", map[string]interface{}{"resource_type": "rolebindings", "project_namespace": "kube-customer", "name": "binding"})
+				if mode == "server-deadline" && ctx.Err() != nil {
+					t.Fatal("caller must still have time to retry after the server deadline")
+				}
 				cancel()
 				if err == nil || name != "" {
 					t.Fatalf("unknown submission must fail without fabricated reference: %q %v", name, err)
@@ -153,5 +165,25 @@ func TestRunPreservesKnownExecutionOnLocalTimeoutWithoutResubmission(t *testing.
 	name, _, err := client.Run(ctx, "gecko-delete", map[string]interface{}{"resource_type": "rolebindings", "project_namespace": "kube-customer", "name": "binding"})
 	if err == nil || name != submissionName || service.creates.Load() != 1 {
 		t.Fatalf("reference=%q err=%v submissions=%d", name, err, service.creates.Load())
+	}
+}
+
+func TestExecutePreservesTypedRejectionAndExistingDiagnostic(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		code codes.Code
+	}{{"permission-denied", codes.PermissionDenied}, {"not-found", codes.NotFound}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			service := &submissionServer{t: t, mode: tc.mode}
+			client := submissionClient(t, service)
+			name, err := client.Execute(context.Background(), "gecko-delete", map[string]interface{}{"resource_type": "rolebindings", "project_namespace": "kube-customer", "name": "binding"})
+			if err == nil || name != "" || status.Code(err) != tc.code || service.creates.Load() != 1 || service.polls.Load() != 0 {
+				t.Fatalf("lost structured status or resubmitted: %v", err)
+			}
+			want := wrapAuthError("executing workflow 'gecko-delete'", status.Error(tc.code, "private rejection detail")).Error()
+			if err.Error() != want {
+				t.Fatalf("generic command diagnostic changed: got %q want %q", err.Error(), want)
+			}
+		})
 	}
 }

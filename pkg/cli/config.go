@@ -106,17 +106,33 @@ Valid keys: ` + strings.Join(config.SettableKeys(), ", ") + `.`,
 		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
 		ValidArgsFunction: completeConfigUnset,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			key, removed, err := config.Unset(*configPath, args[0])
+			result, err := config.Unset(*configPath, args[0])
 			if err != nil {
 				return err
 			}
-			path := displayConfigPath(*configPath)
-			if !removed {
-				_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s is not set in %s.\n", key, path)
+			key, path := result.Key, displayConfigPath(*configPath)
+			var message string
+			switch {
+			case result.Removed:
+				message = fmt.Sprintf("Removed %s from %s.\n", key, path)
+			case result.Inherited != "":
+				message = fmt.Sprintf("%s has no direct entry in %s.\n", key, path)
+			default:
+				message = fmt.Sprintf("%s is not set in %s.\n", key, path)
+			}
+			if _, err := fmt.Fprint(cmd.OutOrStdout(), message); err != nil {
 				return err
 			}
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Removed %s from %s.\n", key, path); err != nil {
-				return err
+			if result.Inherited != "" {
+				if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is still set to %q through a YAML merge key (<<) in %s; edit the file to remove it.\n", key, result.Inherited, path); err != nil {
+					if result.Removed {
+						return fmt.Errorf("config file updated, but writing the merge key warning failed: %w", err)
+					}
+					return fmt.Errorf("writing the merge key warning failed: %w", err)
+				}
+			}
+			if !result.Removed {
+				return nil
 			}
 			return warnEnvOverride(cmd, key)
 		},

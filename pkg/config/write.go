@@ -25,17 +25,34 @@ type setting struct {
 	envSuffix string
 	// normalize validates a value and returns its canonical form and YAML tag.
 	normalize func(string) (string, string, error)
+	// value reads the key from a loaded config; empty when unset.
+	value func(Config) string
 }
 
 var settings = []setting{
-	{key: "project", envSuffix: "PROJECT", normalize: stringValue},
-	{key: "region", envSuffix: "REGION", normalize: stringValue},
-	{key: "environment", hidden: true, envSuffix: "ENVIRONMENT", normalize: stringValue},
-	{key: "output", normalize: outputValue},
-	{key: "verbosity", envSuffix: "VERBOSITY", normalize: verbosityValue},
-	{key: "api_endpoint", hidden: true, envSuffix: "API_ENDPOINT", normalize: stringValue},
-	{key: "oidc_endpoint", hidden: true, envSuffix: "OIDC_ENDPOINT", normalize: stringValue},
-	{key: "update_check", envSuffix: "UPDATE_CHECK", normalize: updateCheckValue},
+	{key: "project", envSuffix: "PROJECT", normalize: stringValue, value: func(c Config) string { return c.Project }},
+	{key: "region", envSuffix: "REGION", normalize: stringValue, value: func(c Config) string { return c.Region }},
+	{key: "environment", hidden: true, envSuffix: "ENVIRONMENT", normalize: stringValue, value: func(c Config) string { return c.Environment }},
+	{key: "output", normalize: outputValue, value: func(c Config) string { return c.Output }},
+	{key: "verbosity", envSuffix: "VERBOSITY", normalize: verbosityValue, value: verbosityOf},
+	{key: "api_endpoint", hidden: true, envSuffix: "API_ENDPOINT", normalize: stringValue, value: func(c Config) string { return c.APIEndpoint }},
+	{key: "oidc_endpoint", hidden: true, envSuffix: "OIDC_ENDPOINT", normalize: stringValue, value: func(c Config) string { return c.OIDCEndpoint }},
+	{key: "update_check", envSuffix: "UPDATE_CHECK", normalize: updateCheckValue, value: updateCheckOf},
+}
+
+// verbosityOf treats zero, the default, as unset.
+func verbosityOf(c Config) string {
+	if c.Verbosity == 0 {
+		return ""
+	}
+	return strconv.Itoa(c.Verbosity)
+}
+
+func updateCheckOf(c Config) string {
+	if c.UpdateCheck == nil {
+		return ""
+	}
+	return strconv.FormatBool(*c.UpdateCheck)
 }
 
 // SettableKeys returns the config file keys that Set and Unset accept, except
@@ -137,26 +154,50 @@ func Set(path, key, value string) (string, error) {
 	return s.key, file.write(path)
 }
 
-// Unset removes key from the config file at path (the default path when
-// empty), returning the canonical key and whether the file contained it. A
-// missing file or key is left untouched.
-func Unset(path, key string) (string, bool, error) {
+// UnsetResult describes the outcome of Unset.
+type UnsetResult struct {
+	// Key is the canonical key, with the "env" alias resolved.
+	Key string
+	// Removed reports whether the file had a direct entry for the key.
+	Removed bool
+	// Inherited is the value that still applies after removal, inherited
+	// through a YAML merge key; empty when the key no longer applies.
+	Inherited string
+}
+
+// Unset removes the direct entries for key from the config file at path (the
+// default path when empty). A missing file or key is left untouched. A value
+// inherited through a YAML merge key is not removed; Unset reports it in the
+// result so callers can tell the user the setting still applies.
+func Unset(path, key string) (UnsetResult, error) {
 	s, err := lookupSetting(key)
 	if err != nil {
-		return "", false, err
+		return UnsetResult{}, err
 	}
 	path, err = writablePath(path)
 	if err != nil {
-		return "", false, err
+		return UnsetResult{}, err
 	}
 	file, err := readConfigFile(path)
 	if err != nil {
-		return "", false, err
+		return UnsetResult{}, err
 	}
-	if !file.removeFrom(0, s.key) {
-		return s.key, false, nil
+	result := UnsetResult{Key: s.key, Removed: file.removeFrom(0, s.key)}
+	if file.doc != nil {
+		// Every direct entry is gone, so only a merge key can still supply
+		// a value.
+		var remaining Config
+		if err := file.doc.Decode(&remaining); err != nil {
+			return UnsetResult{}, fmt.Errorf("parsing config %s: %w", path, err)
+		}
+		result.Inherited = s.value(remaining)
 	}
-	return s.key, true, file.write(path)
+	if result.Removed {
+		if err := file.write(path); err != nil {
+			return UnsetResult{}, err
+		}
+	}
+	return result, nil
 }
 
 // writablePath resolves the default path and follows symlinks so the atomic

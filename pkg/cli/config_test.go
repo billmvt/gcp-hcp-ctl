@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,12 +194,12 @@ func TestConfigUnset(t *testing.T) {
 		{key: "region", want: "Removed region from " + path + ".\n"},
 		{key: "region", want: "region is not set in " + path + ".\n"},
 	} {
-		out, _, err := runConfigCommand(t, path, "config", "unset", tc.key)
+		out, stderr, err := runConfigCommand(t, path, "config", "unset", tc.key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out != tc.want {
-			t.Errorf("output = %q, want %q", out, tc.want)
+		if out != tc.want || stderr != "" {
+			t.Errorf("output = %q, stderr = %q, want %q and no warning", out, stderr, tc.want)
 		}
 	}
 	data, err := os.ReadFile(path)
@@ -207,6 +208,44 @@ func TestConfigUnset(t *testing.T) {
 	}
 	if string(data) != "project: p\n" {
 		t.Errorf("file = %q", data)
+	}
+}
+
+func TestConfigUnsetWarnsAboutMergedValue(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		existing string
+		wantOut  string
+	}{
+		{
+			name:     "inherited only",
+			existing: "defaults: &base\n  project: shared\n<<: *base\n",
+			wantOut:  "project has no direct entry in %s.\n",
+		},
+		{
+			name:     "direct entry removed",
+			existing: "defaults: &base\n  project: shared\n<<: *base\nproject: mine\n",
+			wantOut:  "Removed project from %s.\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearConfigEnvironment(t)
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(tc.existing), 0600); err != nil {
+				t.Fatal(err)
+			}
+			out, stderr, err := runConfigCommand(t, path, "config", "unset", "project")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := fmt.Sprintf(tc.wantOut, path); out != want {
+				t.Errorf("output = %q, want %q", out, want)
+			}
+			wantWarning := `Warning: project is still set to "shared" through a YAML merge key (<<) in ` + path + "; edit the file to remove it.\n"
+			if stderr != wantWarning {
+				t.Errorf("stderr = %q, want %q", stderr, wantWarning)
+			}
+		})
 	}
 }
 

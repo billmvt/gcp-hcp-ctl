@@ -315,12 +315,13 @@ func TestSetRejects(t *testing.T) {
 
 func TestUnset(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		existing    string
-		key         string
-		wantKey     string
-		wantRemoved bool
-		want        string
+		name          string
+		existing      string
+		key           string
+		wantKey       string
+		wantRemoved   bool
+		wantInherited string
+		want          string
 	}{
 		{
 			name:        "removes a key and keeps the rest",
@@ -353,15 +354,42 @@ func TestUnset(t *testing.T) {
 			wantKey:  "region",
 			want:     "project:   p\n",
 		},
+		{
+			name:          "reports a value inherited through a merge key",
+			existing:      "defaults: &base\n  project: shared\n<<: *base\n",
+			key:           "project",
+			wantKey:       "project",
+			wantInherited: "shared",
+			want:          "defaults: &base\n  project: shared\n<<: *base\n",
+		},
+		{
+			name:          "reports a merged value exposed by removing the direct entry",
+			existing:      "defaults: &base\n  project: shared\n<<: *base\nproject: mine\n",
+			key:           "project",
+			wantKey:       "project",
+			wantRemoved:   true,
+			wantInherited: "shared",
+			want:          "defaults: &base\n  project: shared\n!!merge <<: *base\n",
+		},
+		{
+			name:          "reports merged values of non-string keys",
+			existing:      "defaults: &base\n  update_check: false\n<<: *base\nupdate_check: true\n",
+			key:           "update_check",
+			wantKey:       "update_check",
+			wantRemoved:   true,
+			wantInherited: "false",
+			want:          "defaults: &base\n  update_check: false\n!!merge <<: *base\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := writeTestConfig(t, tc.existing)
-			key, removed, err := Unset(path, tc.key)
+			result, err := Unset(path, tc.key)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if key != tc.wantKey || removed != tc.wantRemoved {
-				t.Errorf("Unset = (%q, %t), want (%q, %t)", key, removed, tc.wantKey, tc.wantRemoved)
+			want := UnsetResult{Key: tc.wantKey, Removed: tc.wantRemoved, Inherited: tc.wantInherited}
+			if result != want {
+				t.Errorf("Unset = %+v, want %+v", result, want)
 			}
 			if got := readTestConfig(t, path); got != tc.want {
 				t.Errorf("file =\n%s\nwant\n%s", got, tc.want)
@@ -372,17 +400,24 @@ func TestUnset(t *testing.T) {
 
 func TestUnsetMissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	_, removed, err := Unset(path, "project")
-	if err != nil || removed {
-		t.Fatalf("Unset = (%t, %v), want (false, nil)", removed, err)
+	result, err := Unset(path, "project")
+	if err != nil || result != (UnsetResult{Key: "project"}) {
+		t.Fatalf("Unset = (%+v, %v), want an empty result", result, err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("Unset created the file or stat failed: %v", err)
 	}
 }
 
+func TestUnsetReportsInvalidFile(t *testing.T) {
+	path := writeTestConfig(t, "verbosity: -1\n")
+	if _, err := Unset(path, "region"); err == nil || !strings.Contains(err.Error(), "verbosity must be a nonnegative integer") {
+		t.Fatalf("error = %v, want the invalid verbosity", err)
+	}
+}
+
 func TestUnsetUnknownKey(t *testing.T) {
-	if _, _, err := Unset(filepath.Join(t.TempDir(), "config.yaml"), "zone"); err == nil {
+	if _, err := Unset(filepath.Join(t.TempDir(), "config.yaml"), "zone"); err == nil {
 		t.Fatal("expected an error for an unknown key")
 	}
 }

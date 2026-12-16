@@ -259,7 +259,13 @@ func (m *Manager) DeleteNetwork(ctx context.Context) error {
 // ============================================================================
 
 func (m *Manager) formatNetworkName() string {
-	return fmt.Sprintf("%s-network", m.infraID)
+	return NetworkName(m.infraID)
+}
+
+// NetworkName is the VPC network name the CLI creates and destroys for an
+// infra ID.
+func NetworkName(infraID string) string {
+	return fmt.Sprintf("%s-network", infraID)
 }
 
 func (m *Manager) formatSubnetName() string {

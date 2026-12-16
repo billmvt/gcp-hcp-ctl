@@ -11,21 +11,32 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/openshift-online/gcp-hcp-ctl/internal/exit"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/discovery"
 	gcpiam "github.com/openshift-online/gcp-hcp-ctl/pkg/gcp/iam"
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/infra/clusterguard"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/internal/access"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/output"
 	"github.com/spf13/cobra"
 )
 
 type DestroyOptions struct {
-	ProjectID   string
-	InfraID     string
-	SkipConfirm bool
+	ProjectID        string
+	InfraID          string
+	SkipConfirm      bool
+	SkipClusterCheck bool
 }
 
-// NewDestroyCommand returns the "iam destroy" command.
-func NewDestroyCommand() *cobra.Command {
+// NewDestroyCommand returns the "iam destroy" command. effective is the
+// resolved configuration; destroy uses it to reach the platform API for the
+// cluster check.
+func NewDestroyCommand(effective *config.Config) *cobra.Command {
+	return newDestroyCommand(effective, discovery.NewResolver())
+}
+
+func newDestroyCommand(effective *config.Config, resolver oidcResolver) *cobra.Command {
 	opts := &DestroyOptions{}
+	guard := &clusterguard.Guard{Effective: effective, Resolver: resolver, Resources: "IAM"}
 
 	cmd := &cobra.Command{
 		Use:   "destroy <infra-id>",
@@ -33,13 +44,21 @@ func NewDestroyCommand() *cobra.Command {
 		Long: `Destroy every IAM resource attributable to one installation in the
 project, from the infra ID alone.
 
-Destroy is CR-less by design: the control plane needs this IAM to tear down
-its own resources, so the documented flow is cluster-delete first, 'iam
-destroy' last — by which time the Cluster (and its CR) is always gone. The
-installation's namespace is discovered from the project: its custom roles,
-component service accounts, workload identity pools and providers, the
-project bindings on its roles, and its members on the shared worker
-service account.
+The control plane needs this IAM to tear down its own resources, so the
+documented flow is cluster delete first, 'iam destroy' last. Cluster deletion
+continues in the background after 'cluster delete' returns, so destroy first
+asks the platform API whether a cluster with this infra ID still exists, live
+or deleting, and refuses while one does. The check uses the configured
+environment and region, and only sees the clusters in that region your
+platform API access can list: it is a best-effort safety net, not proof that
+no cluster uses the infra ID. When the check cannot run, destroy refuses;
+--skip-cluster-check skips it, for when the platform API is unavailable and
+you have confirmed the cluster is gone.
+
+Discovery needs no Cluster. The installation's namespace is discovered from
+the project: its custom roles, component service accounts, workload identity
+pools and providers, the project bindings on its roles, and its members on
+the shared worker service account.
 
 The found set is shown in full and must be confirmed before anything is
 removed. Removal is convergent (re-running completes the remainder) and
@@ -49,7 +68,8 @@ custom roles last. The shared worker service account itself is never
 deleted — sibling installations in the same project keep their grants.
 
 Exit codes: 0 destroyed (or nothing to destroy), 1 aborted at the
-confirmation, 2 error.`,
+confirmation, 2 error (including a refusal because a cluster still uses the
+infra ID or the cluster check could not run).`,
 		Args:         exactArgs(1),
 		SilenceUsage: true,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
@@ -58,11 +78,15 @@ confirmation, 2 error.`,
 			return usageError(opts.ValidateInputs())
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := guard.Ensure(cmd, opts.ProjectID, opts.InfraID, opts.SkipClusterCheck, cmd.ErrOrStderr()); err != nil {
+				return &exit.Error{Code: 2, Err: err}
+			}
 			return opts.runDestroy(cmd)
 		},
 	}
 
 	cmd.Flags().BoolVar(&opts.SkipConfirm, "yes", false, "Skip confirmation prompt")
+	clusterguard.AddSkipFlag(cmd, &opts.SkipClusterCheck)
 
 	return cmd
 }

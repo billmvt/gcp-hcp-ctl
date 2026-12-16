@@ -409,7 +409,7 @@ osd iam verify <cluster-name>
 # Apply one more contract application to a cluster's installation IAM
 osd iam update <cluster-name> --version 5.1.0-ec.4
 
-# Destroy IAM infrastructure for a cluster
+# Destroy IAM infrastructure for a cluster (once the cluster is gone)
 osd iam destroy <infra-id>
 osd iam destroy <infra-id> --yes    # skip confirmation prompt
 ```
@@ -521,10 +521,21 @@ carry the contract-rendered names (the `ingress-op` entry matches
 exactly), so the optional ingress account is cleaned up whether or not it was
 created; missing resources are tolerated.
 
-`iam destroy` is CR-less by design: the control plane needs this IAM to tear
-down its own resources, so the documented flow is cluster-delete first, `iam
-destroy` last — by which time the Cluster (and its CR) is always gone. The
-installation is discovered from the infra ID alone as the namespace closure:
+The control plane needs this IAM to tear down its own resources, so the
+documented flow is cluster delete first, `iam destroy` last. Cluster deletion
+continues in the background after `cluster delete` returns, so `iam destroy`
+first asks the platform API whether a Cluster with this infra ID still exists,
+live or deleting, and refuses while one does (exit `2`, even with `--yes`).
+The check uses the configured environment and region, or an explicit platform
+API endpoint (`--api-endpoint`, `OSD_API_ENDPOINT` or `api_endpoint` in
+config) instead of discovery, and only sees the clusters there your Platform
+API access can list: it is a best-effort safety net, not proof that no cluster
+uses the infra ID. It fails closed: when it cannot run, destroy refuses.
+`--skip-cluster-check` skips it, for when the platform API is unavailable and
+you have confirmed the cluster is gone.
+
+Discovery itself is CR-less by design. The installation is discovered from
+the infra ID alone as the namespace closure:
 its custom roles, component service accounts, workload identity pools and
 providers, the project bindings on its roles, and its members on the shared
 worker service account. Matching is boundary-aware, so an installation whose
@@ -536,7 +547,7 @@ the component accounts, the providers, the pools, and the custom roles last.
 The shared worker service account itself is never deleted — sibling
 installations in the same project keep their grants. Exit codes: `0`
 destroyed (or nothing to destroy), `1` aborted at the confirmation, `2`
-error.
+error (including a cluster-check refusal).
 
 ### Network Infrastructure for Hosted Clusters (`network`)
 
@@ -559,7 +570,10 @@ osd network destroy <infra-id> --yes    # skip confirmation prompt
 
 All create operations are idempotent (safe to run multiple times). Destroy
 operations delete resources in reverse dependency order and tolerate not-found
-errors gracefully.
+errors gracefully. Like `iam destroy`, `network destroy` refuses while a
+Cluster with the infra ID, or on its VPC network (`<infra-id>-network`), still
+exists, live or deleting, and refuses when it cannot check;
+`--skip-cluster-check` skips the check.
 
 #### Worker egress
 
@@ -1012,6 +1026,10 @@ matching executable description, when uploading a rebuild of a pre-rename tag.
   external-account ADC with service-account impersonation for identity tokens.
   With user ADC or no ADC, they instead use the active gcloud session; run
   `gcloud auth login` if needed. ADC login alone does not establish that session.
+- `iam destroy` and `network destroy` need both credential paths: ADC for the
+  GCP teardown, and a Platform API identity (as for `cluster` commands) that can
+  list clusters in the project (`cluster.list`) for the cluster check. Without
+  it the check refuses; `--skip-cluster-check` skips it.
 - Cloud Workflows deployed in the target project/region
 
 ### Dependency versions

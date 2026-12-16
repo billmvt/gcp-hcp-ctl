@@ -86,7 +86,7 @@ Configuration priority: CLI flags > environment variables > config file (~/.osd/
 		newPreflightCmd(cfg),
 		ops.NewOpsCmd(),
 		iam.NewIAMCmd(cfg),
-		network.NewNetworkCmd(),
+		network.NewNetworkCmd(cfg),
 		role.NewRoleCmd(),
 		platformrole.NewPlatformRoleCmd(),
 		wifconfigtemplate.NewWIFConfigTemplateCmd(),

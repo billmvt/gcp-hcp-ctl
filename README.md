@@ -1025,6 +1025,10 @@ matching executable description, when uploading a rebuild of a pre-rename tag.
   external-account ADC with service-account impersonation for identity tokens.
   With user ADC or no ADC, they instead use the active gcloud session; run
   `gcloud auth login` if needed. ADC login alone does not establish that session.
+- `iam destroy` and `network destroy` need both credential paths: ADC for the
+  GCP teardown, and a Platform API identity (as for `cluster` commands) that can
+  list clusters in the project (`cluster.list`) for the cluster check. Without
+  it the check refuses; `--skip-cluster-check` skips it.
 - Cloud Workflows deployed in the target project/region
 
 ### Dependency versions

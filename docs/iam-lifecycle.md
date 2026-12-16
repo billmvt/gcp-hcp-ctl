@@ -265,8 +265,10 @@ Without an explicit platform API endpoint, the check finds one through
 endpoint discovery, so it needs a region (`--region`, `OSD_REGION` or
 `region` in config; the environment defaults to production) and only sees
 clusters in that region. With an explicit endpoint (`--api-endpoint`,
-`OSD_API_ENDPOINT` or `api_endpoint` in config), no region is needed. The
-check fails closed: when it cannot run (no endpoint, an authentication or list
+`OSD_API_ENDPOINT` or `api_endpoint` in config), no region is needed. Besides
+the GCP credentials destroy itself uses, the check needs a Platform API
+identity (as for `cluster` commands) that can list clusters in the project
+(`cluster.list`). The check fails closed: when it cannot run (no endpoint, an authentication or list
 error), destroy refuses. `--skip-cluster-check` skips it, for when the
 platform API is unavailable and you have confirmed the cluster is gone;
 destroy then prints a warning.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/output"
 	gcpv1 "github.com/openshift-online/gecko/platform-api/api/public/v1"
 	"github.com/spf13/cobra"
@@ -26,7 +27,7 @@ type upgradePolicyOptions struct {
 // newSetUpgradePolicyCmd configures the upgrade policy on an existing cluster by
 // patching Cluster.spec.maintenance in-place. The command is idempotent: running
 // it multiple times with the same arguments produces the same cluster state.
-func newSetUpgradePolicyCmd() *cobra.Command {
+func newSetUpgradePolicyCmd(effective *config.Config) *cobra.Command {
 	opts := &upgradePolicyOptions{}
 	var clearExclusions bool
 	cmd := &cobra.Command{
@@ -66,7 +67,11 @@ func newSetUpgradePolicyCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("setting upgrade policy: %w", err)
 			}
-			return printUpgradePolicy(cmd.OutOrStdout(), updated, opts.outputFmt)
+			fmt := opts.outputFmt
+			if !cmd.Flags().Changed("output") && effective != nil && effective.Output != "" {
+				fmt = effective.Output
+			}
+			return printUpgradePolicy(cmd.OutOrStdout(), updated, fmt)
 		},
 	}
 	addUpgradePolicyFlags(cmd, opts)
@@ -80,7 +85,7 @@ func newSetUpgradePolicyCmd() *cobra.Command {
 // The command is idempotent: running it on a cluster that has no policy is a no-op.
 // --confirm is required because removing the maintenance window may cause an
 // automatic upgrade to begin immediately.
-func newClearUpgradePolicyCmd() *cobra.Command {
+func newClearUpgradePolicyCmd(effective *config.Config) *cobra.Command {
 	var outputFmt string
 	var confirm bool
 	cmd := &cobra.Command{
@@ -107,7 +112,11 @@ func newClearUpgradePolicyCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("clearing upgrade policy: %w", err)
 			}
-			return printUpgradePolicy(cmd.OutOrStdout(), updated, outputFmt)
+			fmt := outputFmt
+			if !cmd.Flags().Changed("output") && effective != nil && effective.Output != "" {
+				fmt = effective.Output
+			}
+			return printUpgradePolicy(cmd.OutOrStdout(), updated, fmt)
 		},
 	}
 	cmd.Flags().StringVarP(&outputFmt, "output", "o", "text", "Output format: text, json, yaml")
@@ -116,7 +125,7 @@ func newClearUpgradePolicyCmd() *cobra.Command {
 }
 
 // newGetUpgradePolicyCmd displays the upgrade policy (spec.maintenance) for a cluster.
-func newGetUpgradePolicyCmd() *cobra.Command {
+func newGetUpgradePolicyCmd(effective *config.Config) *cobra.Command {
 	var outputFmt string
 	cmd := &cobra.Command{
 		Use:   "get-upgrade-policy <cluster-name>",
@@ -129,7 +138,11 @@ func newGetUpgradePolicyCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printUpgradePolicy(cmd.OutOrStdout(), cluster, outputFmt)
+			fmt := outputFmt
+			if !cmd.Flags().Changed("output") && effective != nil && effective.Output != "" {
+				fmt = effective.Output
+			}
+			return printUpgradePolicy(cmd.OutOrStdout(), cluster, fmt)
 		},
 	}
 	cmd.Flags().StringVarP(&outputFmt, "output", "o", "text", "Output format: text, json, yaml")

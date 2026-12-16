@@ -101,6 +101,10 @@ func (g *Guard) Ensure(cmd *cobra.Command, projectID, infraID string, skip bool,
 	}
 	var inUse *InUseError
 	if errors.As(err, &inUse) {
+		// Pin the suggested commands to the target this check used: a fresh
+		// invocation would recompute project and region from its own flags,
+		// environment and config.
+		inUse.Target = g.target(cmd, projectID)
 		return err
 	}
 	return fmt.Errorf("cannot confirm that no cluster still uses infra ID %s: %w\n\nThe control plane needs this %s to tear down its own resources, so it is not destroyed without this check. If the platform API is unavailable and you have confirmed the cluster is gone, re-run with --%s",
@@ -135,11 +139,65 @@ func (g *Guard) clusters(cmd *cobra.Command, projectID string) (Lister, error) {
 // scope names what the check covered: the environment and region discovery
 // used, or the explicit endpoint. The endpoint itself is not printed.
 func (g *Guard) scope(cmd *cobra.Command) string {
-	endpoint, _ := cmd.Flags().GetString("api-endpoint")
-	if strings.TrimSpace(endpoint) != "" || g.Effective.APIEndpoint != "" {
+	if g.explicitEndpoint(cmd) {
 		return "the configured platform API endpoint"
 	}
 	return g.Effective.Environment + "/" + g.Effective.Region
+}
+
+func (g *Guard) explicitEndpoint(cmd *cobra.Command) bool {
+	endpoint, _ := cmd.Flags().GetString("api-endpoint")
+	return strings.TrimSpace(endpoint) != "" || g.Effective.APIEndpoint != ""
+}
+
+func (g *Guard) target(cmd *cobra.Command, projectID string) Target {
+	return NewTarget(projectID, g.Effective.Environment, g.Effective.Region, g.explicitEndpoint(cmd))
+}
+
+// Target is the project and Platform API target a cluster command must use
+// to reach the same cluster as the command that suggests it.
+type Target struct {
+	// Flags pins the project and, when discovery chose the endpoint, the
+	// environment and region, e.g. "--project p --region us-east1".
+	Flags string
+	// SameEndpoint is set when an explicit endpoint was used; it is not
+	// printed, so the user is told to reuse it.
+	SameEndpoint bool
+}
+
+// NewTarget builds the target for a project reached through an explicit
+// endpoint or through discovery of environment and region. Production is
+// left out: the environment flag is hidden and end users only use the
+// default.
+func NewTarget(projectID, environment, region string, explicitEndpoint bool) Target {
+	flags := "--project " + projectID
+	if explicitEndpoint {
+		return Target{Flags: flags, SameEndpoint: true}
+	}
+	if !config.IsProductionEnvironment(environment) {
+		flags += " --env " + environment
+	}
+	if region != "" {
+		flags += " --region " + region
+	}
+	return Target{Flags: flags}
+}
+
+// Command appends the target flags to a cluster command.
+func (t Target) Command(command string) string {
+	if t.Flags == "" {
+		return command
+	}
+	return command + " " + t.Flags
+}
+
+// Note is the sentence suffix telling the user to reuse an unprinted
+// explicit endpoint, or "".
+func (t Target) Note() string {
+	if !t.SameEndpoint {
+		return ""
+	}
+	return ", using the same platform API endpoint as this command"
 }
 
 // Check returns an *InUseError when a cluster in the project matches, live or
@@ -168,6 +226,8 @@ func Check(ctx context.Context, clusters Lister, projectID string, matches func(
 // InUseError reports a cluster that still uses the infra ID.
 type InUseError struct {
 	Cluster *gcpv1.Cluster
+	// Target pins the suggested cluster commands to the checked target.
+	Target Target
 }
 
 func (e *InUseError) Error() string {
@@ -177,11 +237,11 @@ func (e *InUseError) Error() string {
 		if progress := deletionProgress(c); progress != "" {
 			state += ": " + progress
 		}
-		return fmt.Sprintf("cluster %s (%s) %s\n\nIts control plane needs this infrastructure to finish tearing down. Run this command again once 'osd cluster get %s' reports the cluster is not found",
-			c.Name, identity(c), state, c.Name)
+		return fmt.Sprintf("cluster %s (%s) %s\n\nIts control plane needs this infrastructure to finish tearing down. Run this command again once '%s' reports the cluster is not found%s",
+			c.Name, identity(c), state, e.Target.Command("osd cluster get "+c.Name), e.Target.Note())
 	}
-	return fmt.Sprintf("cluster %s (%s) still exists\n\nIts control plane needs this infrastructure to tear down its own resources. Delete the cluster first ('osd cluster delete %s --confirm'), then run this command again once 'osd cluster get %s' reports the cluster is not found",
-		c.Name, identity(c), c.Name, c.Name)
+	return fmt.Sprintf("cluster %s (%s) still exists\n\nIts control plane needs this infrastructure to tear down its own resources. Delete the cluster first ('%s'), then run this command again once '%s' reports the cluster is not found%s",
+		c.Name, identity(c), e.Target.Command("osd cluster delete "+c.Name+" --confirm"), e.Target.Command("osd cluster get "+c.Name), e.Target.Note())
 }
 
 // identity names what ties the cluster to the infrastructure: its infra ID

@@ -64,7 +64,7 @@ func NewClusterCmd(effective *config.Config) *cobra.Command {
 	clusterCmd.AddCommand(newCreateCmd())
 	clusterCmd.AddCommand(newGetCmd())
 	clusterCmd.AddCommand(newListCmd())
-	clusterCmd.AddCommand(newDeleteCmd())
+	clusterCmd.AddCommand(newDeleteCmd(effective))
 	clusterCmd.AddCommand(newLoginCmd())
 	clusterCmd.AddCommand(newSetUpgradePolicyCmd())
 	clusterCmd.AddCommand(newClearUpgradePolicyCmd())

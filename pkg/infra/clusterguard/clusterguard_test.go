@@ -243,6 +243,32 @@ func TestEnsure(t *testing.T) {
 		}
 	})
 
+	t.Run("When a cluster uses the infra ID it should pin the suggested commands to the checked target", func(t *testing.T) {
+		list := &gcpv1.ClusterList{Items: []gcpv1.Cluster{cluster("demo", "abc", false)}}
+		guard := &Guard{Effective: &config.Config{Environment: "integration", Region: "us-central1"}, Resolver: &fakeResolver{}, Resources: "IAM"}
+		err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, list)), "test-project", "abc", false, &bytes.Buffer{})
+		for _, want := range []string{
+			"'osd cluster delete demo --confirm --project test-project --env integration --region us-central1'",
+			"'osd cluster get demo --project test-project --env integration --region us-central1'",
+		} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("error %v does not contain %q", err, want)
+			}
+		}
+	})
+
+	t.Run("When a deleting cluster is found through an explicit endpoint it should tell the user to reuse it", func(t *testing.T) {
+		list := &gcpv1.ClusterList{Items: []gcpv1.Cluster{cluster("demo", "abc", true)}}
+		guard := &Guard{Effective: &config.Config{APIEndpoint: "https://platform.example.test"}, Resolver: &fakeResolver{}, Resources: "IAM"}
+		err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, list)), "test-project", "abc", false, &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "'osd cluster get demo --project test-project' reports the cluster is not found, using the same platform API endpoint as this command") {
+			t.Fatalf("error %v should pin the project and point at the same endpoint", err)
+		}
+		if strings.Contains(err.Error(), "platform.example.test") {
+			t.Errorf("error %v must not print the endpoint", err)
+		}
+	})
+
 	t.Run("When the platform API refuses the list it should refuse", func(t *testing.T) {
 		guard := &Guard{Effective: &config.Config{}, Resolver: &fakeResolver{}, Resources: "IAM"}
 		err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusForbidden, nil)), "test-project", "abc", false, &bytes.Buffer{})
@@ -309,4 +335,33 @@ func TestEnsure(t *testing.T) {
 			t.Fatalf("expected a refusal naming the failed write, got %v", err)
 		}
 	})
+}
+
+func TestNewTarget(t *testing.T) {
+	tests := []struct {
+		name                string
+		environment, region string
+		explicit            bool
+		wantFlags           string
+		wantNote            bool
+	}{
+		{"When discovery used the default environment it should pin project and region", "production", "us-east1", false, "--project p --region us-east1", false},
+		{"When discovery used a production alias it should leave the environment out", "prd", "us-east1", false, "--project p --region us-east1", false},
+		{"When discovery used another environment it should pin it too", "integration", "us-central1", false, "--project p --env integration --region us-central1", false},
+		{"When the endpoint was explicit it should pin the project and ask to reuse the endpoint", "", "", true, "--project p", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			target := NewTarget("p", tt.environment, tt.region, tt.explicit)
+			if target.Flags != tt.wantFlags {
+				t.Errorf("flags = %q, want %q", target.Flags, tt.wantFlags)
+			}
+			if (target.Note() != "") != tt.wantNote {
+				t.Errorf("note = %q, want note: %v", target.Note(), tt.wantNote)
+			}
+			if got := target.Command("osd cluster get demo"); got != "osd cluster get demo "+tt.wantFlags {
+				t.Errorf("command = %q", got)
+			}
+		})
+	}
 }

@@ -649,6 +649,19 @@ func TestClusterCommandErrorBoundary(t *testing.T) {
 	}
 }
 
+// TestClusterDeletePinsSuggestedGet checks the teardown guidance pins the
+// suggested 'cluster get' to the deleted cluster's project.
+func TestClusterDeletePinsSuggestedGet(t *testing.T) {
+	client := clusterTestClient(t, 200, `{"apiVersion":"gcp.managed.openshift.io/v1","kind":"Cluster","metadata":{"name":"demo","namespace":"my-project"}}`)
+	err, out, _ := executeClusterTestCommand(t, client, context.Background(), "delete", "demo", "--confirm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "until 'osd cluster get demo --project my-project' reports it is not found") {
+		t.Errorf("output %q does not pin the suggested get to the project", out)
+	}
+}
+
 func TestClusterLoginInheritsExpiredParentDeadline(t *testing.T) {
 	client := clusterTestClient(t, 200, `{}`)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))

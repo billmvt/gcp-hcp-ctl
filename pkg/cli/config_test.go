@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -224,5 +225,30 @@ func TestConfigRejectsArguments(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("rejected commands created the config file or stat failed: %v", err)
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stderr closed") }
+
+func TestConfigSetReportsWarningWriteFailure(t *testing.T) {
+	clearConfigEnvironment(t)
+	t.Setenv("OSD_PROJECT", "env-project")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	root := newRootCmd()
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(failingWriter{})
+	root.SetArgs([]string{"config", "set", "project", "p", "--config", path})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "config file updated") || !strings.Contains(err.Error(), "stderr closed") {
+		t.Fatalf("error = %v, want the warning write failure", err)
+	}
+	data, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(data) != "project: p\n" {
+		t.Errorf("file = %q, want the setting saved", data)
 	}
 }

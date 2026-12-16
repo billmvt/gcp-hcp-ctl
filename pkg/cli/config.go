@@ -87,8 +87,7 @@ value; a warning is printed when an environment variable overrides it.`,
 			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Updated %s in %s.\n", key, displayConfigPath(*configPath)); err != nil {
 				return err
 			}
-			warnEnvOverride(cmd, key)
-			return nil
+			return warnEnvOverride(cmd, key)
 		},
 	}
 }
@@ -119,8 +118,7 @@ Valid keys: ` + strings.Join(config.SettableKeys(), ", ") + `.`,
 			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Removed %s from %s.\n", key, path); err != nil {
 				return err
 			}
-			warnEnvOverride(cmd, key)
-			return nil
+			return warnEnvOverride(cmd, key)
 		},
 	}
 }
@@ -133,10 +131,17 @@ func displayConfigPath(configPath string) string {
 	return config.DefaultConfigPath()
 }
 
-func warnEnvOverride(cmd *cobra.Command, key string) {
-	if name := config.EnvOverride(key, os.Getenv); name != "" {
-		fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is set and overrides the config file value.\n", name)
+// warnEnvOverride runs after the config file has changed; a failure to write
+// the warning does not undo the change.
+func warnEnvOverride(cmd *cobra.Command, key string) error {
+	name := config.EnvOverride(key, os.Getenv)
+	if name == "" {
+		return nil
 	}
+	if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is set and overrides the config file value.\n", name); err != nil {
+		return fmt.Errorf("config file updated, but writing the %s override warning failed: %w", name, err)
+	}
+	return nil
 }
 
 func completeConfigSet(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {

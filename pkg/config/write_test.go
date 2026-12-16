@@ -258,6 +258,29 @@ func TestSetFollowsSymlink(t *testing.T) {
 	}
 }
 
+func TestSetRejectsDanglingSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "dotfiles", "config.yaml")
+	link := filepath.Join(dir, "config.yaml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Set(link, "project", "p")
+	if err == nil || !strings.Contains(err.Error(), "symlink to missing target "+target) {
+		t.Fatalf("error = %v, want a missing-target error", err)
+	}
+	info, err := os.Lstat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Error("Set replaced the dangling symlink with a regular file")
+	}
+	if _, err := os.Stat(filepath.Dir(target)); !os.IsNotExist(err) {
+		t.Errorf("Set created the missing target directory or stat failed: %v", err)
+	}
+}
+
 func TestSetRejects(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

@@ -160,7 +160,8 @@ func Unset(path, key string) (string, bool, error) {
 }
 
 // writablePath resolves the default path and follows symlinks so the atomic
-// rename replaces the target file rather than the link.
+// rename replaces the target file rather than the link. A symlink to a missing
+// target is rejected rather than replaced by a regular file.
 func writablePath(path string) (string, error) {
 	if path == "" {
 		dir, err := RequireConfigDir()
@@ -173,10 +174,13 @@ func writablePath(path string) (string, error) {
 	if err == nil {
 		return resolved, nil
 	}
-	if errors.Is(err, fs.ErrNotExist) {
-		return path, nil
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("resolving config %s: %w", path, err)
 	}
-	return "", fmt.Errorf("resolving config %s: %w", path, err)
+	if target, err := os.Readlink(path); err == nil {
+		return "", fmt.Errorf("config %s is a symlink to missing target %s", path, target)
+	}
+	return path, nil
 }
 
 // configFile is a parsed config file that can be edited without losing

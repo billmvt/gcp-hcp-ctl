@@ -21,7 +21,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Check out the release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # The full fetch guarantees refs/tags/<tag> exists locally for
           # hack/release-build.sh, and builds the tagged source even if the

@@ -271,6 +271,10 @@ error), destroy refuses. `--skip-cluster-check` skips it, for when the
 platform API is unavailable and you have confirmed the cluster is gone;
 destroy then prints a warning.
 
+The check is a best-effort safety net against tearing infrastructure down
+before the cluster's deletion finishes, not proof that no cluster uses the
+infra ID: it only sees the clusters your Platform API access can list.
+
 Discovery is CR-less by design (see step 5): the installation is discovered
 from the infra ID alone: every custom role, component service account,
 workload identity pool and provider, project binding and worker-account

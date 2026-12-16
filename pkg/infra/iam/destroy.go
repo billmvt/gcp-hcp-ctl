@@ -49,9 +49,11 @@ documented flow is cluster delete first, 'iam destroy' last. Cluster deletion
 continues in the background after 'cluster delete' returns, so destroy first
 asks the platform API whether a cluster with this infra ID still exists, live
 or deleting, and refuses while one does. The check uses the configured
-environment and region, and only sees clusters in that region. When the check
-cannot run, destroy refuses; --skip-cluster-check skips it, for when the
-platform API is unavailable and you have confirmed the cluster is gone.
+environment and region, and only sees the clusters in that region your
+platform API access can list: it is a best-effort safety net, not proof that
+no cluster uses the infra ID. When the check cannot run, destroy refuses;
+--skip-cluster-check skips it, for when the platform API is unavailable and
+you have confirmed the cluster is gone.
 
 Discovery needs no Cluster. The installation's namespace is discovered from
 the project: its custom roles, component service accounts, workload identity

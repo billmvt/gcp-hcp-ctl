@@ -47,10 +47,11 @@ The control plane needs this network to tear down its own resources, so delete
 the cluster first. Cluster deletion continues in the background after 'cluster
 delete' returns, so destroy first asks the platform API whether a cluster with
 this infra ID still exists, live or deleting, and refuses while one does. The
-check uses the configured environment and region, and only sees clusters in
-that region. When the check cannot run, destroy refuses; --skip-cluster-check
-skips it, for when the platform API is unavailable and you have confirmed the
-cluster is gone.
+check uses the configured environment and region, and only sees the clusters
+in that region your platform API access can list: it is a best-effort safety
+net, not proof that no cluster uses the infra ID. When the check cannot run,
+destroy refuses; --skip-cluster-check skips it, for when the platform API is
+unavailable and you have confirmed the cluster is gone.
 
 Firewall rules are not deleted by this command. Delete the HostedCluster first
 so the control-plane-operator removes its rule, and delete any remaining

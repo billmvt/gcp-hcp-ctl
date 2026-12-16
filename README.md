@@ -526,10 +526,11 @@ documented flow is cluster delete first, `iam destroy` last. Cluster deletion
 continues in the background after `cluster delete` returns, so `iam destroy`
 first asks the platform API whether a Cluster with this infra ID still exists,
 live or deleting, and refuses while one does (exit `2`, even with `--yes`).
-The check uses the configured environment and region and only sees the
-clusters in that region your Platform API access can list: it is a
-best-effort safety net, not proof that no cluster uses the infra ID. It fails
-closed: when it cannot run, destroy refuses.
+The check uses the configured environment and region, or an explicit platform
+API endpoint (`--api-endpoint`, `OSD_API_ENDPOINT` or `api_endpoint` in
+config) instead of discovery, and only sees the clusters there your Platform
+API access can list: it is a best-effort safety net, not proof that no cluster
+uses the infra ID. It fails closed: when it cannot run, destroy refuses.
 `--skip-cluster-check` skips it, for when the platform API is unavailable and
 you have confirmed the cluster is gone.
 

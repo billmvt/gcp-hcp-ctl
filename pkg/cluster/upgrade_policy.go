@@ -115,6 +115,27 @@ func newClearUpgradePolicyCmd() *cobra.Command {
 	return cmd
 }
 
+// newGetUpgradePolicyCmd displays the upgrade policy (spec.maintenance) for a cluster.
+func newGetUpgradePolicyCmd() *cobra.Command {
+	var outputFmt string
+	cmd := &cobra.Command{
+		Use:   "get-upgrade-policy <cluster-name>",
+		Short: "Display the control-plane upgrade policy for a cluster",
+		Long:  "Display the upgrade policy (spec.maintenance) for a cluster.",
+		Args:  clusterNameArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client := clientFromCmd(cmd)
+			cluster, err := client.ResolveCluster(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			return printUpgradePolicy(cmd.OutOrStdout(), cluster, outputFmt)
+		},
+	}
+	cmd.Flags().StringVarP(&outputFmt, "output", "o", "text", "Output format: text, json, yaml")
+	return cmd
+}
+
 // clusterNameArgs requires one cluster name and includes usage when it is missing.
 func clusterNameArgs(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {

@@ -240,8 +240,11 @@ func (e *InUseError) Error() string {
 		return fmt.Sprintf("cluster %s (%s) %s\n\nIts control plane needs this infrastructure to finish tearing down. Run this command again once '%s' reports the cluster is not found%s",
 			c.Name, identity(c), state, e.Target.Command("osd cluster get "+c.Name), e.Target.Note())
 	}
-	return fmt.Sprintf("cluster %s (%s) still exists\n\nIts control plane needs this infrastructure to tear down its own resources. Delete the cluster first ('%s'), then run this command again once '%s' reports the cluster is not found%s",
-		c.Name, identity(c), e.Target.Command("osd cluster delete "+c.Name+" --confirm"), e.Target.Command("osd cluster get "+c.Name), e.Target.Note())
+	// No runnable delete is suggested: the matched cluster may not belong to
+	// the installation being retired (a shared network), and a copied
+	// confirmed delete could reach a same-named cluster elsewhere.
+	return fmt.Sprintf("cluster %s (%s) still exists\n\nIts control plane needs this infrastructure to tear down its own resources. If the cluster is meant to be torn down, delete it first, then run this command again once '%s' reports the cluster is not found%s",
+		c.Name, identity(c), e.Target.Command("osd cluster get "+c.Name), e.Target.Note())
 }
 
 // identity names what ties the cluster to the infrastructure: its infra ID

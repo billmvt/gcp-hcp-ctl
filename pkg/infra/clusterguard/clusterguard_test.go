@@ -86,7 +86,7 @@ func TestCheck(t *testing.T) {
 			name:      "When a live cluster uses the infra ID it should refuse",
 			lister:    &fakeLister{list: &gcpv1.ClusterList{Items: []gcpv1.Cluster{cluster("other", "xyz", false), cluster("demo", "abc", false)}}},
 			wantInUse: true,
-			wantErr:   []string{"cluster demo (infra ID abc) still exists", "osd cluster delete demo --confirm", "osd cluster get demo"},
+			wantErr:   []string{"cluster demo (infra ID abc) still exists", "If the cluster is meant to be torn down, delete it first", "osd cluster get demo"},
 		},
 		{
 			name: "When a deleting cluster uses the infra ID it should refuse with its progress",
@@ -247,13 +247,11 @@ func TestEnsure(t *testing.T) {
 		list := &gcpv1.ClusterList{Items: []gcpv1.Cluster{cluster("demo", "abc", false)}}
 		guard := &Guard{Effective: &config.Config{Environment: "integration", Region: "us-central1"}, Resolver: &fakeResolver{}, Resources: "IAM"}
 		err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, list)), "test-project", "abc", false, &bytes.Buffer{})
-		for _, want := range []string{
-			"'osd cluster delete demo --confirm --project test-project --env integration --region us-central1'",
-			"'osd cluster get demo --project test-project --env integration --region us-central1'",
-		} {
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("error %v does not contain %q", err, want)
-			}
+		if err == nil || !strings.Contains(err.Error(), "'osd cluster get demo --project test-project --env integration --region us-central1'") {
+			t.Errorf("error %v does not pin the suggested get", err)
+		}
+		if strings.Contains(err.Error(), "osd cluster delete") {
+			t.Errorf("error %v must not suggest a runnable delete", err)
 		}
 	})
 

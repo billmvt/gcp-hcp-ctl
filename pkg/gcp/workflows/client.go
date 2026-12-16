@@ -19,6 +19,7 @@ import (
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/httpdebug"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/iterator"
+	"google.golang.org/api/option"
 )
 
 // newWorkflowHTTPClient is separate from SDK clients so REST tests can use fake
@@ -64,13 +65,15 @@ type Client struct {
 }
 
 // NewClient creates a new Workflows client using Application Default Credentials.
-func NewClient(ctx context.Context, project, region string) (*Client, error) {
-	execClient, err := executions.NewClient(ctx)
+// Optional SDK settings apply to both execution and workflow-metadata clients;
+// callers that omit options retain the SDK defaults.
+func NewClient(ctx context.Context, project, region string, opts ...option.ClientOption) (*Client, error) {
+	execClient, err := executions.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, wrapAuthError("creating workflows client", err)
 	}
 
-	wfClient, err := wfapi.NewClient(ctx)
+	wfClient, err := wfapi.NewClient(ctx, opts...)
 	if err != nil {
 		execClient.Close()
 		return nil, wrapAuthError("creating workflows client", err)
@@ -101,14 +104,15 @@ func (c *Client) Close() error {
 
 // ExecutionResult holds the result of a workflow execution.
 type ExecutionResult struct {
-	Name      string                 `json:"name"`
-	State     string                 `json:"state"`
-	Result    map[string]interface{} `json:"result,omitempty"`
-	Error     string                 `json:"error,omitempty"`
-	Duration  time.Duration          `json:"duration,omitempty"`
-	StartTime time.Time              `json:"start_time"`
-	EndTime   time.Time              `json:"end_time,omitempty"`
-	Callbacks []CallbackInfo         `json:"callbacks,omitempty"`
+	Name         string                 `json:"name"`
+	State        string                 `json:"state"`
+	Result       map[string]interface{} `json:"result,omitempty"`
+	ErrorPayload string                 `json:"-" yaml:"-"` // Sanitized only by opt-in consumers; never print raw payload.
+	Error        string                 `json:"error,omitempty"`
+	Duration     time.Duration          `json:"duration,omitempty"`
+	StartTime    time.Time              `json:"start_time"`
+	EndTime      time.Time              `json:"end_time,omitempty"`
+	Callbacks    []CallbackInfo         `json:"callbacks,omitempty"`
 }
 
 // WorkflowInfo holds metadata about a workflow.
@@ -235,11 +239,24 @@ func (c *Client) Execute(ctx context.Context, workflowName string, args map[stri
 		},
 	})
 	if err != nil {
-		return "", wrapAuthError("executing workflow '"+workflowName+"'", err)
+		return "", &submissionError{
+			cause:      err,
+			diagnostic: wrapAuthError("executing workflow '"+workflowName+"'", err),
+		}
 	}
 
 	return exec.Name, nil
 }
+
+// Preserve machine-readable submission status without changing the diagnostic
+// printed by existing commands. Opt-in consumers must not print the raw cause.
+type submissionError struct {
+	cause      error
+	diagnostic error
+}
+
+func (e *submissionError) Error() string { return e.diagnostic.Error() }
+func (e *submissionError) Unwrap() error { return e.cause }
 
 // Run executes a workflow and waits for it to complete.
 func (c *Client) Run(ctx context.Context, workflowName string, args map[string]interface{}) (string, *ExecutionResult, error) {
@@ -283,6 +300,7 @@ func (c *Client) GetExecution(ctx context.Context, executionName string) (*Execu
 	case "FAILED":
 		if exec.Error != nil {
 			result.Error = exec.Error.Context
+			result.ErrorPayload = exec.Error.Payload
 		}
 	}
 
@@ -327,6 +345,7 @@ func (c *Client) WaitForCompletion(ctx context.Context, executionName string) (*
 			case "FAILED":
 				if exec.Error != nil {
 					result.Error = exec.Error.Context
+					result.ErrorPayload = exec.Error.Payload
 				}
 			}
 

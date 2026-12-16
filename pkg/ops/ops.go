@@ -72,6 +72,8 @@ Use 'ops wf' for direct workflow management.`,
 	cmd := opsCmd
 
 	cmd.AddCommand(newGetCmd())
+	cmd.AddCommand(newGeckoGetCmd())
+	cmd.AddCommand(newGeckoDeleteCmd())
 	cmd.AddCommand(newLogsCmd())
 	cmd.AddCommand(newDescribeCmd())
 	cmd.AddCommand(newDiagnoseCmd())

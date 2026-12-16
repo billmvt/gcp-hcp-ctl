@@ -10,6 +10,7 @@ import (
 	pam "cloud.google.com/go/privilegedaccessmanager/apiv1"
 	pb "cloud.google.com/go/privilegedaccessmanager/apiv1/privilegedaccessmanagerpb"
 	"google.golang.org/api/iterator"
+	"google.golang.org/api/option"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -90,8 +91,9 @@ func ShortEntitlementName(fullName string) string {
 }
 
 // NewClient creates a new PAM client using Application Default Credentials.
-func NewClient(ctx context.Context, project string) (*Client, error) {
-	c, err := pam.NewClient(ctx)
+// Callers that omit optional SDK settings retain the SDK defaults.
+func NewClient(ctx context.Context, project string, opts ...option.ClientOption) (*Client, error) {
+	c, err := pam.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, wrapAuthError("creating PAM client", err)
 	}

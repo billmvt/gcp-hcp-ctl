@@ -29,12 +29,9 @@ Part of the [GCP HCP](https://github.com/openshift-online/gcp-hcp) project. See 
 # Build
 make build
 
-# Configure (project and region are required)
-mkdir -p ~/.osd
-cat > ~/.osd/config.yaml << EOF
-project: your-gcp-project-id
-region: us-central1
-EOF
+# Configure (project and region are required); saved to ~/.osd/config.yaml
+bin/osd config set project your-gcp-project-id
+bin/osd config set region us-central1
 
 # Or use flags / env vars instead
 export OSD_PROJECT=your-gcp-project-id
@@ -869,8 +866,22 @@ Command flags take priority over environment variables, which take priority over
 the optional configuration file. When that file exists, its path is shown above
 the settings. A missing default file is silent. Use `--config` to read a
 different file; when an explicitly selected file is missing, any command prints
-a warning to stderr and proceeds with the remaining sources. The command does
-not create or update config files.
+a warning to stderr and proceeds with the remaining sources. Global flags such
+as `--project` apply only to the command they are passed to, so
+`osd config --project <id>` shows the override without saving it.
+
+`osd config set <key> <value>` saves a setting to the config file, creating it
+when missing, and `osd config unset <key>` removes one. Both accept the config
+keys in the table above (`env` is an alias for `environment`), act on the file
+selected by `--config` when given, and preserve comments and other settings in
+the file. Environment variables still take priority over the saved value; `set`
+prints a warning when one does.
+
+```bash
+osd config set project my-project
+osd config set region us-central1
+osd config unset region
+```
 
 ### Endpoint discovery
 

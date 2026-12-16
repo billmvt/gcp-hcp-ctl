@@ -61,7 +61,8 @@ func AddSkipFlag(cmd *cobra.Command, skip *bool) {
 }
 
 // Ensure refuses when a cluster still uses infraID in projectID, or when that
-// cannot be confirmed. With skip set it only prints a warning to errOut.
+// cannot be confirmed. On a pass it prints the checked scope to errOut; with
+// skip set it only prints a warning there.
 func (g *Guard) Ensure(cmd *cobra.Command, projectID, infraID string, skip bool, errOut io.Writer) error {
 	if skip {
 		// The warning is the only signal that the check was skipped: refuse
@@ -77,6 +78,13 @@ func (g *Guard) Ensure(cmd *cobra.Command, projectID, infraID string, skip bool,
 		err = Check(cmd.Context(), clusters, projectID, infraID)
 	}
 	if err == nil {
+		// The check only covers one region: say which, so a pass under a
+		// wrong-region configuration is not silent. Like the skip warning,
+		// refuse rather than destroy when it cannot be written.
+		if _, err := fmt.Fprintf(errOut, "No cluster using infra ID %s found in project %s (checked %s). Only that region is checked: if the cluster was created in another region, confirm it is gone there first.\n",
+			infraID, projectID, g.scope(cmd)); err != nil {
+			return fmt.Errorf("writing the cluster check result: %w", err)
+		}
 		return nil
 	}
 	var inUse *InUseError
@@ -110,6 +118,16 @@ func (g *Guard) clusters(cmd *cobra.Command, projectID string) (Lister, error) {
 		return nil, err
 	}
 	return platform.Clusters(), nil
+}
+
+// scope names what the check covered: the environment and region discovery
+// used, or the explicit endpoint. The endpoint itself is not printed.
+func (g *Guard) scope(cmd *cobra.Command) string {
+	endpoint, _ := cmd.Flags().GetString("api-endpoint")
+	if strings.TrimSpace(endpoint) != "" || g.Effective.APIEndpoint != "" {
+		return "the configured platform API endpoint"
+	}
+	return g.Effective.Environment + "/" + g.Effective.Region
 }
 
 // Check returns an *InUseError when a cluster in the project uses infraID,

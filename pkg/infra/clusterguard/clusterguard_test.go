@@ -262,11 +262,36 @@ func TestEnsure(t *testing.T) {
 		}
 	})
 
-	t.Run("When no cluster uses the infra ID it should pass", func(t *testing.T) {
+	t.Run("When no cluster uses the infra ID it should pass and name the checked region", func(t *testing.T) {
 		list := &gcpv1.ClusterList{Items: []gcpv1.Cluster{cluster("other", "xyz", false)}}
-		guard := &Guard{Effective: &config.Config{}, Resolver: &fakeResolver{}, Resources: "IAM"}
-		if err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, list)), "test-project", "abc", false, &bytes.Buffer{}); err != nil {
+		guard := &Guard{Effective: &config.Config{Environment: "production", Region: "us-east1"}, Resolver: &fakeResolver{}, Resources: "IAM"}
+		var errOut bytes.Buffer
+		if err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, list)), "test-project", "abc", false, &errOut); err != nil {
 			t.Fatalf("expected no error, got %v", err)
+		}
+		for _, want := range []string{"No cluster using infra ID abc found in project test-project (checked production/us-east1)", "Only that region is checked"} {
+			if !strings.Contains(errOut.String(), want) {
+				t.Errorf("output %q does not contain %q", errOut.String(), want)
+			}
+		}
+	})
+
+	t.Run("When the endpoint is explicit it should name it without printing it", func(t *testing.T) {
+		guard := &Guard{Effective: &config.Config{APIEndpoint: "https://platform.example.test"}, Resolver: &fakeResolver{}, Resources: "IAM"}
+		var errOut bytes.Buffer
+		if err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, &gcpv1.ClusterList{})), "test-project", "abc", false, &errOut); err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if !strings.Contains(errOut.String(), "(checked the configured platform API endpoint)") || strings.Contains(errOut.String(), "platform.example.test") {
+			t.Errorf("output %q should name the explicit endpoint without its host", errOut.String())
+		}
+	})
+
+	t.Run("When the check result cannot be written it should refuse", func(t *testing.T) {
+		guard := &Guard{Effective: &config.Config{}, Resolver: &fakeResolver{}, Resources: "IAM"}
+		err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, &gcpv1.ClusterList{})), "test-project", "abc", false, failingWriter{})
+		if err == nil || !strings.Contains(err.Error(), "writing the cluster check result") {
+			t.Fatalf("expected a refusal naming the failed write, got %v", err)
 		}
 	})
 }

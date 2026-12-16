@@ -3,6 +3,7 @@ package ops
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -84,8 +85,14 @@ func exerciseGeckoSDKLogging(t *testing.T, mode string) {
 	service := &geckoLoggingServer{}
 	executionpb.RegisterExecutionsServer(server, service)
 	pampb.RegisterPrivilegedAccessManagerServer(server, service)
-	go server.Serve(listener)
-	defer server.Stop()
+	serveResult := make(chan error, 1)
+	go func() { serveResult <- server.Serve(listener) }()
+	defer func() {
+		server.Stop()
+		if err := <-serveResult; err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			t.Error("local logging test server failed")
+		}
+	}()
 	// Let each SDK own its connection, as in production. Sharing a single
 	// WithGRPCConn across Workflows' metadata/execution clients would make
 	// their independent Close calls report an already-closed connection.

@@ -177,7 +177,20 @@ func writablePath(path string) (string, error) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("resolving config %s: %w", path, err)
 	}
-	if target, err := os.Readlink(path); err == nil {
+	// Lstat describes the path itself, telling a missing file apart from a
+	// symlink whose target is missing.
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return path, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("resolving config %s: %w", path, err)
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		target, err := os.Readlink(path)
+		if err != nil {
+			return "", fmt.Errorf("resolving config %s: %w", path, err)
+		}
 		return "", fmt.Errorf("config %s is a symlink to missing target %s", path, target)
 	}
 	return path, nil

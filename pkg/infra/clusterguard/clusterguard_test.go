@@ -65,6 +65,8 @@ func cluster(name, infraID string, deleting bool, conditions ...metav1.Condition
 	return c
 }
 
+func matchABC(c *gcpv1.Cluster) bool { return MatchInfraID(c, "abc") }
+
 func TestCheck(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -126,7 +128,7 @@ func TestCheck(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := Check(t.Context(), tt.lister, "test-project", "abc")
+			err := Check(t.Context(), tt.lister, "test-project", matchABC)
 			if len(tt.wantErr) == 0 {
 				if err != nil {
 					t.Fatalf("expected no error, got %v", err)
@@ -150,7 +152,7 @@ func TestCheck(t *testing.T) {
 
 	t.Run("When listing it should use the project's namespace", func(t *testing.T) {
 		lister := &fakeLister{list: &gcpv1.ClusterList{}}
-		if err := Check(t.Context(), lister, "test-project", "abc"); err != nil {
+		if err := Check(t.Context(), lister, "test-project", matchABC); err != nil {
 			t.Fatal(err)
 		}
 		if lister.listedIn != "test-project" {
@@ -259,6 +261,19 @@ func TestEnsure(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "cannot confirm") {
 			t.Errorf("an in-use refusal must not read as a failed check: %v", err)
+		}
+	})
+
+	t.Run("When a custom matcher matches it should refuse naming the cluster's network", func(t *testing.T) {
+		c := cluster("demo", "beta", false)
+		c.Spec.Platform.GCP = &gcpv1.GCPClusterPlatform{Network: "alpha-network"}
+		list := &gcpv1.ClusterList{Items: []gcpv1.Cluster{c}}
+		guard := &Guard{Effective: &config.Config{}, Resolver: &fakeResolver{}, Resources: "network",
+			Match: func(c *gcpv1.Cluster, infraID string) bool { return c.Spec.Platform.GCP.Network == infraID+"-network" }}
+		err := guard.Ensure(guardCommand(t, clustersServer(t, http.StatusOK, list)), "test-project", "alpha", false, &bytes.Buffer{})
+		var inUse *InUseError
+		if !errors.As(err, &inUse) || !strings.Contains(err.Error(), "cluster demo (infra ID beta, network alpha-network) still exists") {
+			t.Fatalf("expected an InUseError naming the network, got %v", err)
 		}
 	})
 

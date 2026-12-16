@@ -53,6 +53,14 @@ type Guard struct {
 	// Resources names what the command destroys, e.g. "IAM" or "network",
 	// for the refusal and warning messages.
 	Resources string
+	// Match reports whether a cluster uses what the command destroys. Nil
+	// matches on the infra ID (MatchInfraID).
+	Match func(c *gcpv1.Cluster, infraID string) bool
+}
+
+// MatchInfraID matches a cluster whose spec.infraID is infraID.
+func MatchInfraID(c *gcpv1.Cluster, infraID string) bool {
+	return c.Spec.InfraID == infraID
 }
 
 // AddSkipFlag registers the --skip-cluster-check flag on a destroy command.
@@ -75,7 +83,11 @@ func (g *Guard) Ensure(cmd *cobra.Command, projectID, infraID string, skip bool,
 	}
 	clusters, err := g.clusters(cmd, projectID)
 	if err == nil {
-		err = Check(cmd.Context(), clusters, projectID, infraID)
+		match := g.Match
+		if match == nil {
+			match = MatchInfraID
+		}
+		err = Check(cmd.Context(), clusters, projectID, func(c *gcpv1.Cluster) bool { return match(c, infraID) })
 	}
 	if err == nil {
 		// The check only covers one region: say which, so a pass under a
@@ -130,10 +142,10 @@ func (g *Guard) scope(cmd *cobra.Command) string {
 	return g.Effective.Environment + "/" + g.Effective.Region
 }
 
-// Check returns an *InUseError when a cluster in the project uses infraID,
-// live or deleting, and any other error when the project's clusters cannot be
-// listed completely.
-func Check(ctx context.Context, clusters Lister, projectID, infraID string) error {
+// Check returns an *InUseError when a cluster in the project matches, live or
+// deleting, and any other error when the project's clusters cannot be listed
+// completely.
+func Check(ctx context.Context, clusters Lister, projectID string, matches func(*gcpv1.Cluster) bool) error {
 	namespace, err := clusters.Namespace(projectID)
 	if err != nil {
 		return err
@@ -146,7 +158,7 @@ func Check(ctx context.Context, clusters Lister, projectID, infraID string) erro
 		return fmt.Errorf("listing clusters in project %s: the platform API returned a partial list", projectID)
 	}
 	for i := range list.Items {
-		if list.Items[i].Spec.InfraID == infraID {
+		if matches(&list.Items[i]) {
 			return &InUseError{Cluster: &list.Items[i]}
 		}
 	}
@@ -165,11 +177,21 @@ func (e *InUseError) Error() string {
 		if progress := deletionProgress(c); progress != "" {
 			state += ": " + progress
 		}
-		return fmt.Sprintf("cluster %s (infra ID %s) %s\n\nIts control plane needs this infrastructure to finish tearing down. Run this command again once 'osd cluster get %s' reports the cluster is not found",
-			c.Name, c.Spec.InfraID, state, c.Name)
+		return fmt.Sprintf("cluster %s (%s) %s\n\nIts control plane needs this infrastructure to finish tearing down. Run this command again once 'osd cluster get %s' reports the cluster is not found",
+			c.Name, identity(c), state, c.Name)
 	}
-	return fmt.Sprintf("cluster %s (infra ID %s) still exists\n\nIts control plane needs this infrastructure to tear down its own resources. Delete the cluster first ('osd cluster delete %s --confirm'), then run this command again once 'osd cluster get %s' reports the cluster is not found",
-		c.Name, c.Spec.InfraID, c.Name, c.Name)
+	return fmt.Sprintf("cluster %s (%s) still exists\n\nIts control plane needs this infrastructure to tear down its own resources. Delete the cluster first ('osd cluster delete %s --confirm'), then run this command again once 'osd cluster get %s' reports the cluster is not found",
+		c.Name, identity(c), c.Name, c.Name)
+}
+
+// identity names what ties the cluster to the infrastructure: its infra ID
+// and, when set, its VPC network.
+func identity(c *gcpv1.Cluster) string {
+	id := "infra ID " + c.Spec.InfraID
+	if gcp := c.Spec.Platform.GCP; gcp != nil && gcp.Network != "" {
+		id += ", network " + gcp.Network
+	}
+	return id
 }
 
 // deletionProgress mirrors the "Deleting" detail osd cluster get shows: the

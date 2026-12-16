@@ -12,6 +12,7 @@ import (
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/config"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/discovery"
 	"github.com/openshift-online/gcp-hcp-ctl/pkg/infra/clusterguard"
+	gcpv1 "github.com/openshift-online/gecko/platform-api/api/public/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +33,7 @@ func NewDestroyCommand(effective *config.Config) *cobra.Command {
 
 func newDestroyCommand(effective *config.Config, resolver clusterguard.Resolver) *cobra.Command {
 	opts := &DestroyOptions{}
-	guard := &clusterguard.Guard{Effective: effective, Resolver: resolver, Resources: "network"}
+	guard := &clusterguard.Guard{Effective: effective, Resolver: resolver, Resources: "network", Match: usesNetwork}
 
 	cmd := &cobra.Command{
 		Use:   "destroy <infra-id>",
@@ -46,7 +47,8 @@ func newDestroyCommand(effective *config.Config, resolver clusterguard.Resolver)
 The control plane needs this network to tear down its own resources, so delete
 the cluster first. Cluster deletion continues in the background after 'cluster
 delete' returns, so destroy first asks the platform API whether a cluster with
-this infra ID still exists, live or deleting, and refuses while one does. The
+this infra ID or on its VPC network (<infra-id>-network) still exists, live or
+deleting, and refuses while one does. The
 check uses the configured environment and region, and only sees the clusters
 in that region your platform API access can list: it is a best-effort safety
 net, not proof that no cluster uses the infra ID. When the check cannot run,
@@ -104,6 +106,17 @@ All delete operations tolerate not-found errors (idempotent).`,
 	clusterguard.AddSkipFlag(cmd, &opts.SkipClusterCheck)
 
 	return cmd
+}
+
+// usesNetwork matches a cluster that uses the network destroy targets. The
+// network names derive from the infra ID passed to 'network create', which
+// need not equal the cluster's IAM infra ID, so match the VPC network too.
+func usesNetwork(c *gcpv1.Cluster, infraID string) bool {
+	if clusterguard.MatchInfraID(c, infraID) {
+		return true
+	}
+	gcp := c.Spec.Platform.GCP
+	return gcp != nil && gcp.Network == NetworkName(infraID)
 }
 
 func (o *DestroyOptions) ValidateInputs() error {

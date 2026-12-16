@@ -570,8 +570,9 @@ osd network destroy <infra-id> --yes    # skip confirmation prompt
 All create operations are idempotent (safe to run multiple times). Destroy
 operations delete resources in reverse dependency order and tolerate not-found
 errors gracefully. Like `iam destroy`, `network destroy` refuses while a
-Cluster with the infra ID still exists, live or deleting, and refuses when it
-cannot check; `--skip-cluster-check` skips the check.
+Cluster with the infra ID, or on its VPC network (`<infra-id>-network`), still
+exists, live or deleting, and refuses when it cannot check;
+`--skip-cluster-check` skips the check.
 
 #### Worker egress
 
